@@ -19,6 +19,7 @@ import { initRazorpayPayment } from "@food/utils/razorpay"
 import { toast } from "sonner"
 import { getCompanyNameAsync } from "@food/utils/businessSettings"
 import { useCompanyName } from "@food/hooks/useCompanyName"
+import { useModuleSettings } from "@food/hooks/useModuleSettings"
 import { getRestaurantAvailabilityStatus } from "@food/utils/restaurantAvailability"
 import useAppBackNavigation from "@food/hooks/useAppBackNavigation"
 import { isModuleAuthenticated } from "@food/utils/auth"
@@ -180,8 +181,11 @@ export default function Cart() {
   }
 
   const { cart: globalCart, updateQuantity, addToCart, getCartCount: getGlobalCartCount, replaceCart, cleanCartForRestaurant } = cartContext;
+  const { grocery: isGroceryEnabled, accessories: isAccessoriesEnabled } = useModuleSettings();
+  const hasExtraModules = isGroceryEnabled || isAccessoriesEnabled;
 
-  const activeCartTab = searchParams.get('module') || 'all';
+  const requestedCartTab = searchParams.get('module');
+  const activeCartTab = hasExtraModules ? (requestedCartTab || 'all') : 'food';
   const cart = useMemo(() => {
     if (activeCartTab === 'all') return globalCart;
     return globalCart.filter(i => (i.moduleType || i.category || (i.restaurantId ? 'food' : 'unknown')) === activeCartTab);
@@ -2261,16 +2265,18 @@ export default function Cart() {
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white mb-1">No items in this category</h2>
           <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 text-center">Explore other categories or start shopping</p>
           <div className="flex gap-4">
-            <Button
-              onClick={() => handleTabChange('all')}
-              className="text-white border-0"
-              style={{
-                background: "linear-gradient(135deg, rgba(var(--module-theme-rgb,92, 56, 30),0.9), var(--module-theme-color,#5C381E))",
-                boxShadow: "0 8px 18px rgba(var(--module-theme-rgb,92, 56, 30),0.25)",
-              }}
-            >
-              View All Items
-            </Button>
+            {hasExtraModules && (
+              <Button
+                onClick={() => handleTabChange('all')}
+                className="text-white border-0"
+                style={{
+                  background: "linear-gradient(135deg, rgba(var(--module-theme-rgb,92, 56, 30),0.9), var(--module-theme-color,#5C381E))",
+                  boxShadow: "0 8px 18px rgba(var(--module-theme-rgb,92, 56, 30),0.25)",
+                }}
+              >
+                View All Items
+              </Button>
+            )}
             <Button
               onClick={handleContinueShopping}
               className="text-white border-0"
@@ -2339,35 +2345,42 @@ export default function Cart() {
 
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-4 md:py-6">
           <div className="max-w-3xl mx-auto">
-            {/* Category Tabs */}
-            <div className="flex gap-1.5 bg-white dark:bg-[#1a1a1a] rounded-xl p-1.5 mb-6 shadow-sm border border-slate-100 dark:border-gray-800 overflow-x-auto scrollbar-hide">
-              {['all', 'food', 'grocery', 'accessories'].map((tab) => {
-                const count = tab === 'all'
-                  ? globalCart.length
-                  : globalCart.filter(i => (i.moduleType || 'food') === tab).length;
+            {/* Category Tabs - Only shown when Grocery or Accessories module is enabled */}
+            {hasExtraModules && (
+              <div className="flex gap-1.5 bg-white dark:bg-[#1a1a1a] rounded-xl p-1.5 mb-6 shadow-sm border border-slate-100 dark:border-gray-800 overflow-x-auto scrollbar-hide">
+                {[
+                  'all',
+                  'food',
+                  ...(isGroceryEnabled ? ['grocery'] : []),
+                  ...(isAccessoriesEnabled ? ['accessories'] : []),
+                ].map((tab) => {
+                  const count = tab === 'all'
+                    ? globalCart.length
+                    : globalCart.filter(i => (i.moduleType || 'food') === tab).length;
 
-                return (
-                  <button
-                    key={tab}
-                    onClick={() => handleTabChange(tab)}
-                    className={`shrink-0 flex-1 min-w-max py-2 px-3.5 text-sm font-medium rounded-lg transition-all capitalize whitespace-nowrap flex items-center justify-center gap-2 ${activeCartTab === tab
-                      ? 'bg-[var(--module-theme-color,#5C381E)] text-white shadow-md'
-                      : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
-                      }`}
-                  >
-                    {tab === 'all' ? 'All Items' : tab}
-                    {count > 0 && (
-                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${activeCartTab === tab
-                        ? 'bg-white/20 text-white'
-                        : 'bg-gray-100 dark:bg-gray-800 text-gray-500'
-                        }`}>
-                        {count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                  return (
+                    <button
+                      key={tab}
+                      onClick={() => handleTabChange(tab)}
+                      className={`shrink-0 flex-1 min-w-max py-2 px-3.5 text-sm font-medium rounded-lg transition-all capitalize whitespace-nowrap flex items-center justify-center gap-2 ${activeCartTab === tab
+                        ? 'bg-[var(--module-theme-color,#5C381E)] text-white shadow-md'
+                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
+                        }`}
+                    >
+                      {tab === 'all' ? 'All Items' : tab}
+                      {count > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${activeCartTab === tab
+                          ? 'bg-white/20 text-white'
+                          : 'bg-gray-100 dark:bg-gray-800 text-gray-500'
+                          }`}>
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Main Cart Content */}
             <div className="space-y-2 md:space-y-4">
