@@ -3,12 +3,13 @@ import { adminAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@food/components/ui/card';
 import { Button } from '@food/components/ui/button';
 import { Switch } from '@food/components/ui/switch';
-import { Loader2, Save, ShoppingCart, ShoppingBag, Briefcase, Settings2 } from 'lucide-react';
+import { Loader2, Save, ShoppingCart, ShoppingBag, Briefcase, Settings2, CreditCard } from 'lucide-react';
 import { toast } from 'sonner';
 
 const FEATURE_KEYS = {
     RESTAURANT_SUBSCRIPTION: 'restaurant_subscription',
     COD_CONTROL: 'cod_control',
+    RAZORPAY_ONLINE_PAYMENT: 'razorpay_online_payment',
     ADMIN_ACCESS_SECTION: 'admin_access_section',
     ROOT_LANDING_AND_UNREGISTERED_CONTROL: 'root_landing_and_unregistered_control',
     MODULE_GROCERY: 'module_grocery',
@@ -29,6 +30,11 @@ export default function FeatureSettings() {
 
     const codControl = useMemo(
         () => features.find((item) => item.key === FEATURE_KEYS.COD_CONTROL) || null,
+        [features]
+    );
+
+    const razorpayOnlinePayment = useMemo(
+        () => features.find((item) => item.key === FEATURE_KEYS.RAZORPAY_ONLINE_PAYMENT) || null,
         [features]
     );
 
@@ -121,6 +127,7 @@ export default function FeatureSettings() {
         const updates = [
             restaurantSubscription,
             codControl,
+            razorpayOnlinePayment,
             adminAccessSection,
             rootLandingAndUnregisteredControl,
             moduleGrocery,
@@ -264,6 +271,30 @@ export default function FeatureSettings() {
             {/* PLATFORM FEATURES SECTION */}
             <div className="space-y-4">
                 <h2 className="text-base font-bold text-gray-900 dark:text-white">Platform Controls</h2>
+
+                <Card className="border-slate-200 dark:border-zinc-800">
+                    <CardHeader>
+                        <div className="flex items-center gap-2">
+                            <CreditCard className="w-4 h-4 text-[#5C381E]" />
+                            <CardTitle className="text-lg">Online Payment (Razorpay)</CardTitle>
+                        </div>
+                        <CardDescription>
+                            Controls whether Online Payment (Razorpay) option is visible to users while placing an order.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex items-center justify-between gap-4">
+                        <div className="text-sm text-gray-700 dark:text-gray-300">
+                            {razorpayOnlinePayment?.isEnabled
+                                ? 'Enabled: Online Payment (Razorpay) option is visible at checkout'
+                                : 'Disabled: Online Payment (Razorpay) option is hidden at checkout'}
+                        </div>
+                        <Switch
+                            checked={Boolean(razorpayOnlinePayment?.isEnabled)}
+                            disabled={Boolean(updatingKeys[FEATURE_KEYS.RAZORPAY_ONLINE_PAYMENT])}
+                            onCheckedChange={(checked) => setToggle(FEATURE_KEYS.RAZORPAY_ONLINE_PAYMENT, checked)}
+                        />
+                    </CardContent>
+                </Card>
 
                 <Card className="border-slate-200 dark:border-zinc-800">
                     <CardHeader>

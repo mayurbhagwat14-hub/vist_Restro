@@ -210,6 +210,7 @@ export default function Cart() {
   const [manualCouponCode, setManualCouponCode] = useState("")
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("cash")
   const [isCodEnabled, setIsCodEnabled] = useState(true)
+  const [isOnlinePaymentEnabled, setIsOnlinePaymentEnabled] = useState(false)
   const [showPaymentSheet, setShowPaymentSheet] = useState(false)
   const [walletBalance, setWalletBalance] = useState(0)
   const [isLoadingWallet, setIsLoadingWallet] = useState(false)
@@ -358,18 +359,37 @@ export default function Cart() {
         if (codFeature) {
           setIsCodEnabled(Boolean(codFeature.isEnabled))
         }
+        const razorpayFeature = rows.find((row) => row.key === "razorpay_online_payment")
+        if (razorpayFeature) {
+          setIsOnlinePaymentEnabled(Boolean(razorpayFeature.isEnabled))
+        }
       } catch (_error) {
-        // Keep default enabled if public feature API fails.
+        // Keep defaults if public feature API fails.
       }
     }
     loadFeatureSettings()
+
+    const handleFeatureUpdated = (event) => {
+      const detail = event?.detail || {}
+      if (detail.key === "cod_control") {
+        setIsCodEnabled(Boolean(detail.isEnabled))
+      } else if (detail.key === "razorpay_online_payment") {
+        setIsOnlinePaymentEnabled(Boolean(detail.isEnabled))
+      }
+    }
+    window.addEventListener("adminFeatureSettingUpdated", handleFeatureUpdated)
+    return () => {
+      window.removeEventListener("adminFeatureSettingUpdated", handleFeatureUpdated)
+    }
   }, [])
 
   useEffect(() => {
-    if (!isCodEnabled && selectedPaymentMethod === "cash") {
-      setSelectedPaymentMethod("wallet")
+    if (!isOnlinePaymentEnabled && selectedPaymentMethod === "razorpay") {
+      setSelectedPaymentMethod(isCodEnabled ? "cash" : "wallet")
+    } else if (!isCodEnabled && selectedPaymentMethod === "cash") {
+      setSelectedPaymentMethod(isOnlinePaymentEnabled ? "razorpay" : "wallet")
     }
-  }, [isCodEnabled, selectedPaymentMethod])
+  }, [isCodEnabled, isOnlinePaymentEnabled, selectedPaymentMethod])
 
 
 
@@ -3323,6 +3343,17 @@ export default function Cart() {
 
                 <div className="space-y-3 overflow-y-auto pr-1 custom-scrollbar pb-4 flex-1 min-h-0">
                   {[
+                    ...(isOnlinePaymentEnabled
+                      ? [{
+                        id: 'razorpay',
+                        name: 'Online Payment',
+                        description: 'UPI, Cards, Netbanking via Razorpay',
+                        badge: 'RAZORPAY',
+                        icon: <Zap className="w-5 h-5" />,
+                        color: 'bg-orange-50 text-orange-600 dark:bg-orange-900/40 dark:text-orange-400',
+                        selectedColor: 'bg-orange-500 text-white'
+                      }]
+                      : []),
                     {
                       id: 'wallet',
                       name: 'VIST Wallet',
@@ -3331,14 +3362,16 @@ export default function Cart() {
                       color: 'bg-orange-50 text-orange-600 dark:bg-orange-900/40 dark:text-orange-400',
                       selectedColor: 'bg-orange-500 text-white'
                     },
-                    {
-                      id: 'cash',
-                      name: 'Cash on Delivery',
-                      description: 'Pay with cash when order arrives',
-                      icon: <Banknote className="w-5 h-5" />,
-                      color: 'bg-orange-50 text-orange-600 dark:bg-orange-900/40 dark:text-orange-400',
-                      selectedColor: 'bg-orange-500 text-white'
-                    }
+                    ...(isCodEnabled
+                      ? [{
+                        id: 'cash',
+                        name: 'Cash on Delivery',
+                        description: 'Pay with cash when order arrives',
+                        icon: <Banknote className="w-5 h-5" />,
+                        color: 'bg-orange-50 text-orange-600 dark:bg-orange-900/40 dark:text-orange-400',
+                        selectedColor: 'bg-orange-500 text-white'
+                      }]
+                      : [])
                   ].map((option) => (
                     <button
                       key={option.id}

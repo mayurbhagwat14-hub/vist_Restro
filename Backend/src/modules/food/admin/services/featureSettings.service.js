@@ -3,6 +3,7 @@ import { FoodFeatureSetting } from '../models/featureSetting.model.js';
 export const FEATURE_KEYS = {
     RESTAURANT_SUBSCRIPTION: 'restaurant_subscription',
     COD_CONTROL: 'cod_control',
+    RAZORPAY_ONLINE_PAYMENT: 'razorpay_online_payment',
     ADMIN_ACCESS_SECTION: 'admin_access_section',
     ROOT_LANDING_AND_UNREGISTERED_CONTROL: 'root_landing_and_unregistered_control',
     MODULE_GROCERY: 'module_grocery',
@@ -21,6 +22,12 @@ const DEFAULT_FEATURES = [
         key: FEATURE_KEYS.COD_CONTROL,
         name: 'Cash On Delivery (COD)',
         description: 'Controls COD option visibility and delivery cash-limit related UI sections.',
+        isEnabled: true
+    },
+    {
+        key: FEATURE_KEYS.RAZORPAY_ONLINE_PAYMENT,
+        name: 'Online Payment (Razorpay)',
+        description: 'Controls whether Online Payment (Razorpay) option is visible and allowed for users during checkout.',
         isEnabled: true
     },
     {

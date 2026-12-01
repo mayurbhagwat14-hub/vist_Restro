@@ -15,6 +15,7 @@ import { FoodOfferUsage } from '../../admin/models/offerUsage.model.js';
 import { FoodDeliveryCommissionRule } from '../../admin/models/deliveryCommissionRule.model.js';
 const FoodRestaurantCommission = mongoose.models.FoodRestaurantCommission || mongoose.model('FoodRestaurantCommission', new mongoose.Schema({}, { strict: false, collection: 'food_restaurant_commissions' }));
 import { FoodBusinessSettings } from '../../admin/models/businessSettings.model.js';
+import { FEATURE_KEYS, isFeatureEnabled } from '../../admin/services/featureSettings.service.js';
 import { FoodTransaction } from '../models/foodTransaction.model.js';
 import { FoodSupportTicket } from '../../user/models/supportTicket.model.js';
 import { config } from '../../../../config/env.js';
@@ -462,6 +463,16 @@ async function createUnifiedOrder(userId, dto) {
 
 // ----- Create order -----
 export async function createOrder(userId, dto, bypassRazorpay = false) {
+  if (!bypassRazorpay) {
+    const requestedMethod = String(dto?.paymentMethod || 'cash').toLowerCase();
+    if (requestedMethod === 'razorpay' || requestedMethod === 'card') {
+      const razorpayEnabled = await isFeatureEnabled(FEATURE_KEYS.RAZORPAY_ONLINE_PAYMENT, true);
+      if (!razorpayEnabled) {
+        throw new ValidationError('Online payment (Razorpay) is currently disabled.');
+      }
+    }
+  }
+
   if (dto.moduleType === 'all' || dto.moduleType === 'unified') {
     return await createUnifiedOrder(userId, dto);
   }
