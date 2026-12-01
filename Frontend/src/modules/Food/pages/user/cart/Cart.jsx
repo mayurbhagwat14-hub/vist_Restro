@@ -2387,61 +2387,93 @@ export default function Cart() {
               {/* Cart Items */}
               <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-4 md:py-5 rounded-2xl md:rounded-3xl shadow-sm border border-slate-100 dark:border-gray-800">
                 <div className="space-y-3 md:space-y-4">
-                  {cart.map((item) => (
-                    <div key={item.id} className="flex items-start gap-3 md:gap-4">
-                      {/* Veg/Non-veg indicator */}
-                      {item.moduleType !== 'accessories' && (
-                        <div
-                          className="w-4 h-4 md:w-5 md:h-5 border-2 flex items-center justify-center mt-1 flex-shrink-0"
-                          style={{ borderColor: item.isVeg !== false && item.foodType !== 'Non-Veg' ? "#16a34a" : "#5C381E" }}
-                        >
+                  {cart.map((item) => {
+                    const itemImage =
+                      item.image ||
+                      item.imageUrl ||
+                      (Array.isArray(item.images) ? item.images[0] : "") ||
+                      "";
+
+                    return (
+                      <div key={item.id} className="flex items-center gap-3 md:gap-4">
+                        {/* Food Photo */}
+                        <div className="w-12 h-12 md:w-14 md:h-14 rounded-xl overflow-hidden bg-[#FAF5ED] dark:bg-zinc-800 border border-[#E8DEC8] dark:border-zinc-700 flex-shrink-0 flex items-center justify-center shadow-xs">
+                          {itemImage ? (
+                            <img
+                              src={itemImage}
+                              alt={item.name || "Food item"}
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                                if (e.currentTarget.nextSibling) {
+                                  e.currentTarget.nextSibling.style.display = "flex";
+                                }
+                              }}
+                            />
+                          ) : null}
                           <div
-                            className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full"
-                            style={{ backgroundColor: item.isVeg !== false && item.foodType !== 'Non-Veg' ? "#16a34a" : "#5C381E" }}
-                          />
-                        </div>
-                      )}
-
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm md:text-base font-medium text-gray-800 dark:text-gray-200 leading-tight">{item.name}</p>
-                        {item.variantName ? (
-                          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{item.variantName}</p>
-                        ) : null}
-                      </div>
-
-                      <div className="flex items-center gap-3 md:gap-4">
-                        {/* Quantity controls */}
-                        <div className="flex items-center border border-[#5C381E] dark:border-[#5C381E]/50 rounded">
-                          <button
-                            className="px-2 md:px-3 py-1 text-[#5C381E] dark:text-[#5C381E] hover:bg-orange-50 dark:hover:bg-[#5C381E]/10"
-                            onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                            className="w-full h-full items-center justify-center text-[#5C381E]/60 dark:text-[#C5A059]/70"
+                            style={{ display: itemImage ? "none" : "flex" }}
                           >
-                            <Minus className="h-3 w-3 md:h-4 md:w-4" />
-                          </button>
-                          <CartItemQuantitySelector
-                            item={item}
-                            updateQuantity={updateQuantity}
-                          />
-                          <button
-                            className="px-2 md:px-3 py-1 text-[#5C381E] dark:text-[#5C381E] hover:bg-orange-50 dark:hover:bg-[#5C381E]/10"
-                            onClick={() => {
-                              if (item.quantity < 99) {
-                                updateQuantity(item.id, item.quantity + 1)
-                              } else {
-                                toast.error("Maximum quantity limit is 99")
-                              }
-                            }}
-                          >
-                            <Plus className="h-3 w-3 md:h-4 md:w-4" />
-                          </button>
+                            <Utensils className="w-5 h-5" />
+                          </div>
                         </div>
 
-                        <p className="text-sm md:text-base font-medium text-gray-800 dark:text-gray-200 min-w-[50px] md:min-w-[70px] text-right">
-                          {RUPEE_SYMBOL}{((item.price || 0) * (item.quantity || 1)).toFixed(0)}
-                        </p>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start gap-1.5">
+                            {/* Veg/Non-veg indicator */}
+                            {item.moduleType !== 'accessories' && (
+                              <div
+                                className="w-3.5 h-3.5 md:w-4 md:h-4 border-[1.5px] flex items-center justify-center mt-0.5 flex-shrink-0 rounded-[3px]"
+                                style={{ borderColor: item.isVeg !== false && item.foodType !== 'Non-Veg' ? "#16a34a" : "#5C381E" }}
+                              >
+                                <div
+                                  className="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full"
+                                  style={{ backgroundColor: item.isVeg !== false && item.foodType !== 'Non-Veg' ? "#16a34a" : "#5C381E" }}
+                                />
+                              </div>
+                            )}
+                            <p className="text-sm md:text-base font-medium text-gray-800 dark:text-gray-200 leading-tight line-clamp-2">{item.name}</p>
+                          </div>
+                          {item.variantName ? (
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 pl-5">{item.variantName}</p>
+                          ) : null}
+                        </div>
+
+                        <div className="flex items-center gap-2.5 md:gap-4 flex-shrink-0">
+                          {/* Quantity controls */}
+                          <div className="flex items-center border border-[#5C381E] dark:border-[#5C381E]/50 rounded">
+                            <button
+                              className="px-2 md:px-3 py-1 text-[#5C381E] dark:text-[#5C381E] hover:bg-orange-50 dark:hover:bg-[#5C381E]/10"
+                              onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                            >
+                              <Minus className="h-3 w-3 md:h-4 md:w-4" />
+                            </button>
+                            <CartItemQuantitySelector
+                              item={item}
+                              updateQuantity={updateQuantity}
+                            />
+                            <button
+                              className="px-2 md:px-3 py-1 text-[#5C381E] dark:text-[#5C381E] hover:bg-orange-50 dark:hover:bg-[#5C381E]/10"
+                              onClick={() => {
+                                if (item.quantity < 99) {
+                                  updateQuantity(item.id, item.quantity + 1)
+                                } else {
+                                  toast.error("Maximum quantity limit is 99")
+                                }
+                              }}
+                            >
+                              <Plus className="h-3 w-3 md:h-4 md:w-4" />
+                            </button>
+                          </div>
+
+                          <p className="text-sm md:text-base font-medium text-gray-800 dark:text-gray-200 min-w-[46px] md:min-w-[64px] text-right">
+                            {RUPEE_SYMBOL}{((item.price || 0) * (item.quantity || 1)).toFixed(0)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Add more items */}
