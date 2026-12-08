@@ -91,6 +91,17 @@ const sendSmsViaIndiaHub = async (phone, otp) => {
 };
 
 /**
+ * Test login number: user AND delivery partner login always accept this fixed OTP,
+ * and no SMS is sent for it. Applies only to this exact number.
+ */
+const TEST_LOGIN_PHONE = '8766556836';
+const TEST_LOGIN_OTP = '1234';
+
+/** Returns the fixed OTP for the whitelisted test number, otherwise null. */
+export const getTestLoginOtp = (phone) =>
+    String(phone || '').replace(/\D/g, '').slice(-10) === TEST_LOGIN_PHONE ? TEST_LOGIN_OTP : null;
+
+/**
  * @param {string} phone
  * @param {{ staticOtp?: string }} [options] staticOtp: use this fixed OTP and skip SMS + rate limit
  *   (only for explicitly whitelisted test numbers, decided by the caller).

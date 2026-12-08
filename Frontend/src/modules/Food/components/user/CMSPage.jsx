@@ -7,9 +7,14 @@ import { Button } from "@food/components/ui/button"
 import api from "@food/api"
 import useAppBackNavigation from "@food/hooks/useAppBackNavigation"
 
-export default function CMSPage({ endpoint, title: defaultTitle, module = "USER" }) {
+export default function CMSPage({ endpoint, title: defaultTitle, module = "USER", goBack: goBackProp, fallbackPath = "/food/user" }) {
   const navigate = useNavigate()
-  const goBack = useAppBackNavigation()
+  const appGoBack = useAppBackNavigation()
+  // Delivery pages pass their own back handler / fallback so Back stays inside the delivery panel.
+  const goBack = typeof goBackProp === "function" ? goBackProp : appGoBack
+  // Never crash if a page is wired to a missing endpoint constant.
+  const endpointPath = typeof endpoint === "string" ? endpoint : ""
+  const isSupportPage = (title) => endpointPath.includes("support") || String(title || "").toLowerCase().includes("support")
   const [loading, setLoading] = useState(true)
   const [pageData, setPageData] = useState({
     title: defaultTitle,
@@ -23,15 +28,16 @@ export default function CMSPage({ endpoint, title: defaultTitle, module = "USER"
   }, [endpoint, module])
 
   const fetchPageData = async () => {
+    if (!endpointPath) {
+      setLoading(false)
+      return
+    }
     try {
       setLoading(true)
-      console.log(`[CMS] Fetching: ${endpoint}?module=${module}`)
       
-      const response = await api.get(endpoint, {
+      const response = await api.get(endpointPath, {
         params: { module }
       })
-      
-      console.log(`[CMS] Response for ${endpoint}:`, response.data)
       
       const data = response.data?.data || response.data
       
@@ -66,7 +72,7 @@ export default function CMSPage({ endpoint, title: defaultTitle, module = "USER"
     if (window.history.length > 2) {
       goBack()
     } else {
-      navigate('/food/user')
+      navigate(fallbackPath)
     }
   }
 
@@ -110,7 +116,7 @@ export default function CMSPage({ endpoint, title: defaultTitle, module = "USER"
           className="bg-white dark:bg-[#111] rounded-[2rem] p-6 md:p-10 shadow-sm border border-gray-50 dark:border-gray-900"
         >
           {/* Support Specific Header Cards */}
-          {(endpoint.includes('support') || pageData.title?.toLowerCase().includes('support')) && (
+          {isSupportPage(pageData.title) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-10">
               <div className="bg-gray-50 dark:bg-gray-900/50 p-6 rounded-3xl border border-gray-100 dark:border-gray-800 flex flex-col items-center text-center group transition-all hover:border-[#5C381E]/30">
                 <div className="w-12 h-12 bg-white dark:bg-gray-800 rounded-2xl flex items-center justify-center mb-4 shadow-sm group-hover:scale-110 transition-transform">
@@ -149,7 +155,7 @@ export default function CMSPage({ endpoint, title: defaultTitle, module = "USER"
           )}
 
           {/* Professional Static Content for Support */}
-          {(endpoint.includes('support') || pageData.title?.toLowerCase().includes('support')) && (
+          {isSupportPage(pageData.title) && (
             <div className="mt-12 pt-10 border-t border-gray-100 dark:border-gray-900">
               <h2 className="text-xl font-black text-gray-900 dark:text-white mb-8 tracking-tight">Frequently Asked Questions</h2>
               <div className="grid gap-6">

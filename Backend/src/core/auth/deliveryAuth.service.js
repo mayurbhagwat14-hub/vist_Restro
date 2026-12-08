@@ -11,7 +11,7 @@
 import ms from "ms";
 import { FoodDeliveryPartner } from "../../modules/food/delivery/models/deliveryPartner.model.js";
 import { findDeliveryPartnerByPhone } from "../../modules/food/delivery/services/delivery.service.js";
-import { createOrUpdateOtp, verifyOtp } from "../otp/otp.service.js";
+import { createOrUpdateOtp, verifyOtp, getTestLoginOtp } from "../otp/otp.service.js";
 import { signAccessToken, signRefreshToken } from "./token.util.js";
 import { FoodRefreshToken } from "../refreshTokens/refreshToken.model.js";
 import { ValidationError, AuthError } from "./errors.js";
@@ -42,24 +42,13 @@ const sanitizeDeliveryForAuthResponse = (deliveryDoc = {}) => {
   };
 };
 
-/**
- * Delivery-panel test number: always logs in with a fixed OTP and no SMS is sent.
- * Applies ONLY to the delivery partner login and ONLY to this exact number.
- */
-const DELIVERY_TEST_PHONE = "8766556836";
-const DELIVERY_TEST_OTP = "1234";
-
-const isDeliveryTestPhone = (phone) =>
-  String(phone || "").replace(/\D/g, "").slice(-10) === DELIVERY_TEST_PHONE;
-
 export const requestDeliveryOtp = async (phone) => {
   if (!phone) {
     throw new ValidationError("Phone is required");
   }
-  const otp = await createOrUpdateOtp(
-    phone,
-    isDeliveryTestPhone(phone) ? { staticOtp: DELIVERY_TEST_OTP } : {},
-  );
+  // Whitelisted test number gets the fixed OTP (no SMS); see getTestLoginOtp in otp.service.
+  const testOtp = getTestLoginOtp(phone);
+  const otp = await createOrUpdateOtp(phone, testOtp ? { staticOtp: testOtp } : {});
   // Same exposure rule as user login (OTP returned only outside production / default-OTP mode).
   const shouldExposeOtp = config.nodeEnv !== "production" || config.useDefaultOtp;
   return shouldExposeOtp ? { otp } : {};

@@ -6,7 +6,7 @@ import { AdminResetOtp } from "../admin/adminResetOtp.model.js";
 import { FoodOrder } from "../../modules/food/orders/models/order.model.js";
 import { FoodReferralSettings } from "../../modules/food/admin/models/referralSettings.model.js";
 import { FoodReferralLog } from "../../modules/food/admin/models/referralLog.model.js";
-import { createOrUpdateOtp, verifyOtp } from "../otp/otp.service.js";
+import { createOrUpdateOtp, verifyOtp, getTestLoginOtp } from "../otp/otp.service.js";
 import { signAccessToken, signRefreshToken } from "./token.util.js";
 import { FoodRefreshToken } from "../refreshTokens/refreshToken.model.js";
 import { ValidationError, AuthError } from "./errors.js";
@@ -35,8 +35,9 @@ export const requestUserOtp = async (phone) => {
     throw new ValidationError("Phone is required");
   }
 
-  const otp = await createOrUpdateOtp(phone);
-  // TODO: integrate SMS provider here
+  // Whitelisted test number gets the fixed OTP (no SMS); everyone else gets a real SMS OTP.
+  const testOtp = getTestLoginOtp(phone);
+  const otp = await createOrUpdateOtp(phone, testOtp ? { staticOtp: testOtp } : {});
   const shouldExposeOtp =
     config.nodeEnv !== "production" || config.useDefaultOtp;
   return shouldExposeOtp ? { otp } : {};

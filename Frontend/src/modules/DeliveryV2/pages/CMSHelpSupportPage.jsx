@@ -6,7 +6,7 @@ export default function DeliveryCMSHelpSupportPage() {
   const goBack = useDeliveryBackNavigation()
   return (
     <CMSPage
-      endpoint={API_ENDPOINTS.ADMIN.SUPPORT_DELIVERY_PUBLIC}
+      endpoint={API_ENDPOINTS.ADMIN.SUPPORT_PUBLIC}
       title="Help & Support"
       module="DELIVERY"
       goBack={goBack}

@@ -369,6 +369,13 @@ export default function SignIn() {
               >
                 Refund Policy
               </Link>
+              <span className="text-[#C4A882] select-none">•</span>
+              <Link
+                to="/food/user/profile/help-content"
+                className="hover:underline hover:text-[#6E3B13] transition-colors py-0.5"
+              >
+                Support
+              </Link>
             </div>
           </div>
 
