@@ -465,10 +465,11 @@ async function createUnifiedOrder(userId, dto) {
 export async function createOrder(userId, dto, bypassRazorpay = false) {
   if (!bypassRazorpay) {
     const requestedMethod = String(dto?.paymentMethod || 'cash').toLowerCase();
-    if (requestedMethod === 'razorpay' || requestedMethod === 'card') {
+    // Online methods are blocked when admin turns off "Online Payment (Razorpay)" in Feature Settings.
+    if (['razorpay', 'razorpay_qr', 'card', 'online', 'upi'].includes(requestedMethod)) {
       const razorpayEnabled = await isFeatureEnabled(FEATURE_KEYS.RAZORPAY_ONLINE_PAYMENT, true);
       if (!razorpayEnabled) {
-        throw new ValidationError('Online payment (Razorpay) is currently disabled.');
+        throw new ValidationError('Online payment is currently unavailable. Please choose another payment method.');
       }
     }
   }
