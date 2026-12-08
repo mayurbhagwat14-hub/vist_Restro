@@ -38,6 +38,43 @@ const roomNames = {
 };
 
 /**
+ * Cache of orderId (display "FOD-…" or Mongo id) -> { mongoId, displayId, userId, partnerId }.
+ * Live GPS arrives every few seconds; this avoids a DB read per point. Entries expire after 60s
+ * so a reassignment to another rider is picked up quickly.
+ */
+const trackedOrderCache = new Map();
+const TRACKED_ORDER_TTL_MS = 60000;
+
+async function resolveTrackedOrder(orderKey) {
+    const key = String(orderKey || '').trim();
+    if (!key) return null;
+    const cached = trackedOrderCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached;
+    try {
+        const { FoodOrder } = await import('../modules/food/orders/models/order.model.js');
+        const { buildOrderIdentityFilter } = await import('../modules/food/orders/services/order.helpers.js');
+        const filter = buildOrderIdentityFilter(key);
+        if (!filter) return null;
+        const order = await FoodOrder.findOne(filter).select('_id order_id userId dispatch.deliveryPartnerId').lean();
+        if (!order) return null;
+        const info = {
+            mongoId: String(order._id),
+            displayId: order.order_id ? String(order.order_id) : null,
+            userId: order.userId ? String(order.userId) : null,
+            partnerId: order.dispatch?.deliveryPartnerId ? String(order.dispatch.deliveryPartnerId) : null,
+            lastPersistAt: cached?.lastPersistAt || 0,
+            expiresAt: Date.now() + TRACKED_ORDER_TTL_MS,
+        };
+        trackedOrderCache.set(key, info);
+        if (trackedOrderCache.size > 5000) trackedOrderCache.delete(trackedOrderCache.keys().next().value);
+        return info;
+    } catch (err) {
+        logger.warn(`resolveTrackedOrder failed for ${key}: ${err.message}`);
+        return null;
+    }
+}
+
+/**
  * Initializes Socket.IO with the provided HTTP server.
  * When REDIS_ENABLED=true and REDIS_URL is set, attaches Redis adapter for horizontal scaling.
  * @param {import('http').Server} server
@@ -249,13 +286,45 @@ export const initSocket = async (server) => {
                 status: data.status || 'on_the_way',
             });
 
-            // Broadcast to tracking room (all users watching this order)
-            const trackingRoom = roomNames.tracking(data.orderId);
-            socket.to(trackingRoom).emit('location-update', payload);
+            // Resolve the order so only the ASSIGNED rider can broadcast, and so the update reaches
+            // the customer even though the rider app does not send userId.
+            const orderInfo = await resolveTrackedOrder(data.orderId);
+            if (orderInfo && orderInfo.partnerId && orderInfo.partnerId !== String(userId)) {
+                logDeliverySocket('Ignored location for order not assigned to this rider', {
+                    deliveryPartnerId: String(userId),
+                    orderId: String(data.orderId),
+                });
+                return;
+            }
+            if (orderInfo) {
+                payload.orderMongoId = orderInfo.mongoId;
+                payload.orderDisplayId = orderInfo.displayId;
+            }
 
-            // Also emit to the specific user room if userId is provided
-            if (data.userId) {
-                socket.to(roomNames.user(data.userId)).emit('location-update', payload);
+            // Broadcast to tracking rooms (both id forms) and the customer's own room.
+            const trackingRooms = new Set([roomNames.tracking(data.orderId)]);
+            if (orderInfo?.mongoId) trackingRooms.add(roomNames.tracking(orderInfo.mongoId));
+            if (orderInfo?.displayId) trackingRooms.add(roomNames.tracking(orderInfo.displayId));
+            for (const room of trackingRooms) socket.to(room).emit('location-update', payload);
+
+            const customerId = orderInfo?.userId || data.userId;
+            if (customerId) {
+                socket.to(roomNames.user(customerId)).emit('location-update', payload);
+            }
+
+            // Persist the latest point on the order (throttled) so the customer's map shows the
+            // rider after a reload or when the socket is down (no Redis needed).
+            if (orderInfo?.mongoId && now - (orderInfo.lastPersistAt || 0) >= 10000) {
+                orderInfo.lastPersistAt = now;
+                try {
+                    const { FoodOrder } = await import('../modules/food/orders/models/order.model.js');
+                    await FoodOrder.updateOne(
+                        { _id: orderInfo.mongoId },
+                        { $set: { lastRiderLocation: { type: 'Point', coordinates: [lng, lat] }, lastRiderLocationAt: new Date(now) } }
+                    );
+                } catch (e) {
+                    logger.warn(`Persist rider location failed: ${e.message}`);
+                }
             }
 
             if (data.restaurantId) {

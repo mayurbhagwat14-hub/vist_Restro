@@ -42,6 +42,7 @@ import { useUserNotifications } from "@food/hooks/useUserNotifications"
 import { suppressForegroundNotification } from "@food/utils/firebaseMessaging"
 import circleIcon from "@food/assets/circleicon.png"
 import { RESTAURANT_PIN_SVG, CUSTOMER_PIN_SVG, RIDER_BIKE_SVG } from "@food/constants/mapIcons"
+import LiveRiderMap from "@food/components/user/orders/LiveRiderMap"
 
 // Fallback definitions in case imports fail at runtime or are shadowed
 const DEFAULT_CUSTOMER_PIN = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="#10B981"><path d="M12 2C8.13 2 5 5.13 5 9c0 4.17 4.42 9.92 6.24 12.11.4.48 1.08.48 1.52 0C14.58 18.92 19 13.17 19 9c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5 14.5 7.62 14.5 9 13.38 11.5 12 11.5z"/><circle cx="12" cy="9" r="3" fill="#FFFFFF"/></svg>`;
@@ -361,6 +362,8 @@ const transformOrderForTracking = (apiOrder, previousOrder = null, explicitResta
     assignmentInfo: apiOrder?.assignmentInfo || previousOrder?.assignmentInfo || null,
     tracking: apiOrder?.tracking || previousOrder?.tracking || {},
     deliveryState: apiOrder?.deliveryState || previousOrder?.deliveryState || null,
+    // Last known rider position from the API (live updates arrive over the socket).
+    riderLocation: apiOrder?.riderLocation || null,
     createdAt: apiOrder?.createdAt || previousOrder?.createdAt || null,
     totalAmount: apiOrder?.pricing?.total || apiOrder?.totalAmount || previousOrder?.totalAmount || 0,
     deliveryFee: apiOrder?.pricing?.deliveryFee || apiOrder?.deliveryFee || previousOrder?.deliveryFee || 0,
@@ -542,6 +545,20 @@ export default function OrderTracking() {
   const handleEtaUpdate = useCallback((newEta) => setEstimatedTime(newEta), [])
   const lastRealtimeRefreshRef = useRef(0)
   const trackingOrderIdsRef = useRef(new Set())
+  // Live rider GPS pushed over the socket ("location-update" -> window "riderLocationUpdate").
+  const [liveRiderPos, setLiveRiderPos] = useState(null)
+  useEffect(() => {
+    const handleRiderLocation = (event) => {
+      const d = event?.detail || {}
+      const keys = [d.orderId, d.orderMongoId, d.orderDisplayId].filter(Boolean).map(String)
+      const matches =
+        keys.some((k) => k === String(orderId)) || keys.some((k) => trackingOrderIdsRef.current.has(k))
+      if (!matches) return
+      setLiveRiderPos({ lat: d.lat, lng: d.lng, heading: d.heading || 0, updatedAt: d.timestamp || Date.now() })
+    }
+    window.addEventListener("riderLocationUpdate", handleRiderLocation)
+    return () => window.removeEventListener("riderLocationUpdate", handleRiderLocation)
+  }, [orderId])
   const terminalPollStopRef = useRef(false)
   const lookupIdsRef = useRef([])
   const isInitialPollRequestedRef = useRef(null)
@@ -1542,6 +1559,23 @@ export default function OrderTracking() {
         )}
 
 
+
+        {/* Live rider tracking map: shown once the assigned rider has accepted, until delivery */}
+        {!isCancelledOrder && !isDeliveredOrder && order?.deliveryPartner && (() => {
+          const apiPos = order?.riderLocation
+          const pick =
+            liveRiderPos && (!apiPos?.updatedAt || new Date(liveRiderPos.updatedAt) >= new Date(apiPos.updatedAt))
+              ? liveRiderPos
+              : apiPos
+          return (
+            <LiveRiderMap
+              restaurantCoords={order?.restaurantLocation?.coordinates}
+              customerCoords={order?.address?.coordinates}
+              riderPosition={pick}
+              heading={pick?.heading || 0}
+            />
+          )
+        })()}
 
         {/* Delivery Partner Card: the assigned partner, plus the handover OTP */}
         {!isCancelledOrder && (order?.deliveryPartner || customerDeliveryOtp || (order?.moduleType === 'food' && !isDeliveredOrder)) && (

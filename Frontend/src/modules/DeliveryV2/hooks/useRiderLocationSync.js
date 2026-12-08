@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useDeliveryStore } from '@/modules/DeliveryV2/store/useDeliveryStore';
 
-const LAPTOP_TEST_FALLBACK = { lat: 22.7196, lng: 75.8577, heading: 0 };
+const LAPTOP_TEST_FALLBACK = { lat: 30.3763374, lng: 75.5459273, heading: 0 }; // Barnala (dev only)
 
 const geoOptions = {
   enableHighAccuracy: true,

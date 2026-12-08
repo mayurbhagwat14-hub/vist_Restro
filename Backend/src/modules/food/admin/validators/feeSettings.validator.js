@@ -16,6 +16,7 @@ const feeSettingsUpsertSchema = z.object({
     platformFee: z.number().min(0).nullable().optional(),
     gstRate: z.number().min(0).max(100).nullable().optional(),
     gstNumber: z.string().nullable().optional(),
+    maxDeliveryRadiusKm: z.number().min(0, 'Delivery radius cannot be negative').max(500, 'Delivery radius looks too large (max 500 km)').nullable().optional(),
     isActive: z.boolean().optional()
 });
 
@@ -48,6 +49,12 @@ export const validateFeeSettingsUpsertDto = (body) => {
             body?.gstRate === null ? null : body?.gstRate !== undefined ? Number(body.gstRate) : undefined,
         gstNumber:
             body?.gstNumber === null ? null : body?.gstNumber !== undefined ? String(body.gstNumber) : undefined,
+        maxDeliveryRadiusKm:
+            body?.maxDeliveryRadiusKm === null || body?.maxDeliveryRadiusKm === ''
+                ? null
+                : body?.maxDeliveryRadiusKm !== undefined
+                    ? Number(body.maxDeliveryRadiusKm)
+                    : undefined,
         isActive: body?.isActive !== undefined ? Boolean(body.isActive) : undefined
     };
 

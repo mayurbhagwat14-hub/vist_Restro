@@ -170,6 +170,26 @@ export const useUserNotifications = () => {
       saveLocalNotification(title, textMessage, "Gift");
     });
 
+    /** Live GPS of the rider delivering the customer's order (for the tracking map). */
+    socketRef.current.on('location-update', (payload) => {
+      const lat = Number(payload?.lat);
+      const lng = Number(payload?.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      window.dispatchEvent(
+        new CustomEvent('riderLocationUpdate', {
+          detail: {
+            orderId: payload?.orderId != null ? String(payload.orderId) : '',
+            orderMongoId: payload?.orderMongoId != null ? String(payload.orderMongoId) : '',
+            orderDisplayId: payload?.orderDisplayId != null ? String(payload.orderDisplayId) : '',
+            lat,
+            lng,
+            heading: Number(payload?.heading) || 0,
+            timestamp: payload?.timestamp || Date.now()
+          }
+        })
+      );
+    });
+
     socketRef.current.on('admin_notification', (payload) => {
       const title = payload?.title || 'Notification';
       const message = payload?.message || 'New broadcast notification received.';

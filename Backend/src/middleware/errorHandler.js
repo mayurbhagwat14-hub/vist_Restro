@@ -15,7 +15,10 @@ const errorHandler = (err, req, res, next) => {
 
     res.status(statusCode).json({
         success: false,
-        error: message
+        error: message,
+        // Optional machine-readable info (e.g. code: 'OUT_OF_DELIVERY_RADIUS') for clients.
+        ...(err.code && typeof err.code === 'string' ? { code: err.code } : {}),
+        ...(err.details && typeof err.details === 'object' ? { details: err.details } : {})
     });
 };
 

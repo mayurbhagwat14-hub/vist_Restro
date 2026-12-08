@@ -2061,6 +2061,10 @@ export async function upsertFeeSettings(body) {
         if (body.gstNumber === null) $unset.gstNumber = 1;
         else if (body.gstNumber !== undefined) $set.gstNumber = body.gstNumber;
 
+        // Delivery radius: null/0 clears the limit.
+        if (body.maxDeliveryRadiusKm === null || body.maxDeliveryRadiusKm === 0) $unset.maxDeliveryRadiusKm = 1;
+        else if (body.maxDeliveryRadiusKm !== undefined) $set.maxDeliveryRadiusKm = body.maxDeliveryRadiusKm;
+
         if (body.isActive !== undefined) $set.isActive = body.isActive;
 
         const update = {};
@@ -2081,6 +2085,7 @@ export async function upsertFeeSettings(body) {
     if (body.platformFee !== undefined && body.platformFee !== null) payload.platformFee = body.platformFee;
     if (body.gstRate !== undefined && body.gstRate !== null) payload.gstRate = body.gstRate;
     if (body.gstNumber !== undefined && body.gstNumber !== null) payload.gstNumber = body.gstNumber;
+    if (body.maxDeliveryRadiusKm) payload.maxDeliveryRadiusKm = body.maxDeliveryRadiusKm;
 
     console.log('[DEBUG] Creating NEW settings with payload:', JSON.stringify(payload, null, 2));
     const created = await FoodFeeSettings.create(payload);

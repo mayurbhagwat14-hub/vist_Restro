@@ -19,6 +19,7 @@ export default function FeeSettings() {
     platformFee: "",
     gstRate: "",
     gstNumber: "",
+    maxDeliveryRadiusKm: "",
   })
   const [loadingFeeSettings, setLoadingFeeSettings] = useState(false)
   const [savingFeeSettings, setSavingFeeSettings] = useState(false)
@@ -44,6 +45,7 @@ export default function FeeSettings() {
           platformFee: response.data.data.feeSettings.platformFee ?? "",
           gstRate: response.data.data.feeSettings.gstRate ?? "",
           gstNumber: response.data.data.feeSettings.gstNumber ?? "",
+          maxDeliveryRadiusKm: response.data.data.feeSettings.maxDeliveryRadiusKm ?? "",
         })
       } else if (response.data.success && response.data.data.feeSettings === null) {
         // Not configured yet - keep empty fields (no defaults).
@@ -54,6 +56,7 @@ export default function FeeSettings() {
           platformFee: "",
           gstRate: "",
           gstNumber: "",
+          maxDeliveryRadiusKm: "",
         })
       }
     } catch (error) {
@@ -84,6 +87,8 @@ export default function FeeSettings() {
         platformFee: settingsToSave.platformFee === "" ? undefined : Number(settingsToSave.platformFee),
         gstRate: settingsToSave.gstRate === "" ? undefined : Number(settingsToSave.gstRate),
         gstNumber: settingsToSave.gstNumber === "" ? undefined : settingsToSave.gstNumber,
+        // Empty = no delivery radius limit (sent as null so a previous limit is cleared).
+        maxDeliveryRadiusKm: settingsToSave.maxDeliveryRadiusKm === "" || settingsToSave.maxDeliveryRadiusKm === null || settingsToSave.maxDeliveryRadiusKm === undefined ? null : Number(settingsToSave.maxDeliveryRadiusKm),
         isActive: true,
       }
 
@@ -102,6 +107,7 @@ export default function FeeSettings() {
             platformFee: saved.platformFee ?? "",
             gstRate: saved.gstRate ?? "",
             gstNumber: saved.gstNumber ?? "",
+            maxDeliveryRadiusKm: saved.maxDeliveryRadiusKm ?? "",
           })
         }
         return true
@@ -584,6 +590,42 @@ export default function FeeSettings() {
                   <p className="text-xs text-slate-500 dark:text-slate-455 mt-2 italic">
                     Example: Orders within 0 to 3 km will have ₹20 delivery fee.
                   </p>
+                </div>
+              </div>
+
+              {/* Delivery Radius — customers farther than this from the restaurant cannot order */}
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-6 mt-6">
+                <div className="rounded-xl border border-amber-200 bg-amber-50/60 dark:border-amber-900/40 dark:bg-amber-950/20 p-4 sm:p-5">
+                  <label htmlFor="max-delivery-radius" className="block text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    Delivery Radius (km)
+                  </label>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 mb-3">
+                    Measured from each restaurant's own location (the map pin set in that restaurant's address).
+                    Delivery is available only up to this distance from the restaurant. Customers outside it see
+                    {" "}<span className="font-semibold">"You are too far. Delivery is not available here right now."</span>{" "}
+                    Leave empty for no limit.
+                  </p>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div className="relative w-full sm:w-56">
+                      <input
+                        id="max-delivery-radius"
+                        type="number"
+                        value={feeSettings.maxDeliveryRadiusKm ?? ""}
+                        onChange={(e) => setFeeSettings({ ...feeSettings, maxDeliveryRadiusKm: e.target.value })}
+                        min="0"
+                        max="500"
+                        step="0.5"
+                        className="w-full pl-4 pr-12 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none transition-all"
+                        placeholder="e.g. 8"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500">km</span>
+                    </div>
+                    <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                      {Number(feeSettings.maxDeliveryRadiusKm) > 0
+                        ? `Currently delivering up to ${Number(feeSettings.maxDeliveryRadiusKm)} km from each restaurant's location`
+                        : "No radius limit — only the zone boundary applies"}
+                    </span>
+                  </div>
                 </div>
               </div>
 

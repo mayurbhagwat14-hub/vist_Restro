@@ -63,7 +63,7 @@ export default function HomeHeader({
       }
     }
 
-    return "Indore";
+    return "Barnala";
   }, [location]);
 
   return (

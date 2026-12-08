@@ -323,6 +323,8 @@ export default function Cart() {
   const [loadingRestaurant, setLoadingRestaurant] = useState(false)
   const [pricing, setPricing] = useState(null)
   const [loadingPricing, setLoadingPricing] = useState(false)
+  // Set when the delivery address is outside the admin-configured delivery radius.
+  const [outOfRadiusMessage, setOutOfRadiusMessage] = useState("")
 
   // Addons state
   const [addons, setAddons] = useState([])
@@ -1102,6 +1104,7 @@ export default function Cart() {
         console.log("[DEBUG_CART] API response received. success:", response?.data?.success, "pricing:", response?.data?.data?.pricing, "ignore:", ignore);
 
         if (!ignore && response?.data?.success && response?.data?.data?.pricing) {
+          setOutOfRadiusMessage("")
           setPricing(response.data.data.pricing)
 
           // Update applied coupon if backend returns one
@@ -1114,6 +1117,11 @@ export default function Cart() {
         }
       } catch (error) {
         if (ignore) return;
+        if (error?.response?.data?.code === "OUT_OF_DELIVERY_RADIUS") {
+          setOutOfRadiusMessage(error.response.data.error || "You are too far. Delivery is not available here right now.")
+        } else {
+          setOutOfRadiusMessage("")
+        }
         // Network errors or 404 errors - silently handle, fallback to frontend calculation
         if (error.code !== 'ERR_NETWORK' && error.response?.status !== 404) {
           debugError("Error calculating pricing:", error)
@@ -1707,6 +1715,10 @@ export default function Cart() {
 
   const handlePlaceOrder = async () => {
     if (isPlacingOrderRef.current || isPlacingOrder) return;
+    if (outOfRadiusMessage) {
+      toast.error(outOfRadiusMessage)
+      return
+    }
 
     if (!isModuleAuthenticated('user')) {
       toast.error("Please login to place your order")
@@ -3037,6 +3049,23 @@ export default function Cart() {
               </motion.div>
             )}
 
+            {outOfRadiusMessage && (
+              <div className="flex items-start gap-3 p-3 rounded-xl border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/30" role="alert">
+                <MapPin className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-red-700 dark:text-red-300">{outOfRadiusMessage}</p>
+                  <p className="text-[11px] text-red-600/90 dark:text-red-300/80 mt-0.5">Please choose a delivery address closer to the restaurant.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/food/user/cart/select-address")}
+                  className="shrink-0 text-[11px] font-bold uppercase tracking-wide text-red-700 dark:text-red-300 underline"
+                >
+                  Change
+                </button>
+              </div>
+            )}
+
             {/* Pay Using - Slim Pro UI */}
             <div
               className="flex items-center justify-between p-2 bg-gray-50 dark:bg-[#222222] rounded-xl border border-gray-100 dark:border-gray-800 cursor-pointer hover:bg-gray-100 dark:hover:bg-[#282828] active:scale-[0.98] transition-all duration-200 shadow-sm"
@@ -3077,7 +3106,7 @@ export default function Cart() {
             {/* Place Order Button */}
             <button
               onClick={handlePlaceOrder}
-              disabled={isPlacingOrder || (loadingPricing && !pricing) || (selectedPaymentMethod === "wallet" && walletBalance < total)}
+              disabled={isPlacingOrder || Boolean(outOfRadiusMessage) || (loadingPricing && !pricing) || (selectedPaymentMethod === "wallet" && walletBalance < total)}
               className="w-full text-white px-6 h-12 md:h-14 rounded-2xl font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-between transition-transform active:scale-[0.98]"
               style={{
                 background: "linear-gradient(135deg, rgba(var(--module-theme-rgb,92, 56, 30),0.92), var(--module-theme-color,#5C381E))",
@@ -3095,6 +3124,8 @@ export default function Cart() {
               <div className="flex items-center gap-1 mx-auto text-sm md:text-lg tracking-wide">
                 {isPlacingOrder
                   ? "Processing..."
+                  : outOfRadiusMessage
+                    ? "Delivery not available"
                   : loadingPricing && !pricing
                     ? "Calculating..."
                     : !hasSavedAddress

@@ -581,8 +581,8 @@ export default function DeliveryHomeV2({ tab = 'home' }) {
     }, () => {
       // Never use a fake city (Indore) in production — that made Distance/Arrival show 800+ km.
       if (import.meta.env.DEV) {
-        console.warn('GPS Denied - Falling back to Indore for local testing only');
-        const fallbackPos = { lat: 22.7196, lng: 75.8577, heading: 0 };
+        console.warn('GPS Denied - Falling back to Barnala for local testing only');
+        const fallbackPos = { lat: 30.3763374, lng: 75.5459273, heading: 0 }; // Barnala (dev only)
         if (!useDeliveryStore.getState().riderLocation) {
           setRiderLocation(fallbackPos);
         }
@@ -592,7 +592,7 @@ export default function DeliveryHomeV2({ tab = 'home' }) {
         toast.error('Location unavailable', {
           id: 'gps-blocked',
           description: import.meta.env.DEV
-            ? 'Dev: using Indore test location.'
+            ? 'Dev: using Barnala test location.'
             : 'Enable GPS for accurate distance and navigation.',
         });
       }

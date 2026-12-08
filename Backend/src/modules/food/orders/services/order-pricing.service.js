@@ -7,6 +7,55 @@ import { FoodOfferUsage } from '../../admin/models/offerUsage.model.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
 import { haversineKm } from './order.helpers.js';
 
+export const OUT_OF_RADIUS_MESSAGE = "You are too far. Delivery is not available here right now.";
+
+const readLatLng = (point) => {
+  if (!point) return null;
+  let lat = point.latitude ?? point.lat;
+  let lng = point.longitude ?? point.lng;
+  if (typeof lat !== "number" || typeof lng !== "number") {
+    const coords = point.location?.coordinates || point.coordinates;
+    if (Array.isArray(coords) && coords.length === 2) [lng, lat] = coords;
+  }
+  return typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng)
+    ? { lat, lng }
+    : null;
+};
+
+/**
+ * Admin "Delivery radius" (Delivery & Fee Settings): the customer must be within this many km
+ * of every restaurant in the order. Runs for every order, including free-delivery orders.
+ */
+export async function assertWithinDeliveryRadius(dto, items, feeSettings) {
+  const radiusKm = Number(feeSettings?.maxDeliveryRadiusKm || 0);
+  if (!Number.isFinite(radiusKm) || radiusKm <= 0) return;
+
+  const user = readLatLng(dto.deliveryAddress);
+  if (!user) return; // the fee calculation below rejects missing coordinates with its own message
+
+  const restaurantIds = new Set();
+  if (dto.restaurantId) restaurantIds.add(String(dto.restaurantId));
+  for (const item of items) {
+    const type = item.moduleType || dto.moduleType;
+    if ((!type || type === "food") && item.restaurantId) restaurantIds.add(String(item.restaurantId));
+  }
+  if (!restaurantIds.size) return;
+
+  const ids = [...restaurantIds].filter((id) => mongoose.Types.ObjectId.isValid(id));
+  const restaurants = await FoodRestaurant.find({ _id: { $in: ids } }).select("location").lean();
+  for (const r of restaurants) {
+    const origin = readLatLng(r.location);
+    if (!origin) continue;
+    const distance = haversineKm(origin.lat, origin.lng, user.lat, user.lng);
+    if (Number.isFinite(distance) && distance > radiusKm) {
+      const err = new ValidationError(OUT_OF_RADIUS_MESSAGE);
+      err.code = "OUT_OF_DELIVERY_RADIUS";
+      err.details = { distanceKm: Math.round(distance * 10) / 10, maxDeliveryRadiusKm: radiusKm };
+      throw err;
+    }
+  }
+}
+
 export async function calculateOrderPricing(userId, dto) {
   // Resolve deliveryAddress if missing but deliveryAddressId is present
   if ((!dto.deliveryAddress || !dto.deliveryAddress.location) && dto.deliveryAddressId && userId) {
@@ -49,6 +98,8 @@ export async function calculateOrderPricing(userId, dto) {
     platformFee: 0,
     gstRate: 0,
   };
+
+  await assertWithinDeliveryRadius(dto, items, feeSettings);
 
   const packagingFee = 0;
   const platformFee = Number(feeSettings.platformFee || 0);

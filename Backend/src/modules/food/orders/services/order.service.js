@@ -1436,6 +1436,24 @@ export async function getOrderById(
       console.error('Failed to attach coinSettings to order details:', err);
     }
 
+    // Live rider location for the customer's tracking map: only while the assigned rider
+    // has accepted and the delivery is in progress (hidden once delivered/cancelled).
+    delete out.lastRiderLocation;
+    delete out.lastRiderLocationAt;
+    const RIDER_VISIBLE_STATUSES = ['confirmed', 'preparing', 'ready_for_pickup', 'reached_pickup', 'picked_up', 'reached_drop'];
+    const riderCoords = order.lastRiderLocation?.coordinates;
+    if (
+      order.dispatch?.status === 'accepted' &&
+      RIDER_VISIBLE_STATUSES.includes(order.orderStatus) &&
+      Array.isArray(riderCoords) && riderCoords.length === 2
+    ) {
+      out.riderLocation = {
+        lat: riderCoords[1],
+        lng: riderCoords[0],
+        updatedAt: order.lastRiderLocationAt || null,
+      };
+    }
+
     return out;
   }
 

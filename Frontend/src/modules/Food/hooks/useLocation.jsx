@@ -14,14 +14,16 @@ const DEFAULT_LOCATION = {
   formattedAddress: "Select location"
 }
 
+// Default service location = Barnala, Punjab (the only active delivery zone).
 export const DEFAULT_SERVICE_LOCATION = {
-  latitude: 22.7196,
-  longitude: 75.8577,
-  city: "Indore",
-  state: "Madhya Pradesh",
-  area: "Indore",
-  address: "Indore, Madhya Pradesh",
-  formattedAddress: "Indore, Madhya Pradesh",
+  latitude: 30.3763374,
+  longitude: 75.5459273,
+  city: "Barnala",
+  state: "Punjab",
+  area: "Barnala",
+  postalCode: "148101",
+  address: "Barnala, Punjab 148101",
+  formattedAddress: "Barnala, Punjab 148101",
   isDefaultFallback: true
 }
 
@@ -1355,7 +1357,12 @@ export function useLocation() {
         const stored = localStorage.getItem("userLocation")
         if (stored) {
           try {
-            const loc = JSON.parse(stored)
+            let loc = JSON.parse(stored)
+            // An old auto-default (previously Indore) must not stick: replace it with the current default.
+            if (loc?.isDefaultFallback) {
+              loc = DEFAULT_SERVICE_LOCATION
+              localStorage.setItem("userLocation", JSON.stringify(loc))
+            }
             if (loc?.latitude && loc?.longitude) {
               setLocation(loc)
               initialResolvedLocation = loc

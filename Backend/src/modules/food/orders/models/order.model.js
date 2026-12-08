@@ -341,6 +341,8 @@ const orderSchema = new mongoose.Schema(
             type: { type: String, enum: ['Point'] },
             coordinates: { type: [Number] }
         },
+        /** When lastRiderLocation was last written (for the customer's tracking map). */
+        lastRiderLocationAt: { type: Date, default: null },
         checkoutGroupId: { type: String, default: '', index: true }
     },
     {

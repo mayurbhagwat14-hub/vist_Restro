@@ -345,7 +345,7 @@ export const LiveMap = ({ onMapClick, onMapLoad, onPathReceived, onPolylineRecei
     return distanceBetweenMeters(parsedRiderLocation, customerPoint) > MARKER_OVERLAP_HIDE_METERS;
   }, [customerPoint, parsedRiderLocation, tripStatus]);
 
-  const defaultCenter = useMemo(() => ({ lat: 22.7196, lng: 75.8577 }), []);
+  const defaultCenter = useMemo(() => ({ lat: 30.3763374, lng: 75.5459273 }), []); // Barnala, Punjab
   // Keep center prop stable so GPS / poll updates never call map.setCenter and fight manual pan/zoom
   const seedCenterRef = useRef(null);
   if (!seedCenterRef.current) {
