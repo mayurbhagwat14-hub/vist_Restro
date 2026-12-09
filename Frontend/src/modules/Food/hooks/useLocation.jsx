@@ -27,6 +27,12 @@ export const DEFAULT_SERVICE_LOCATION = {
   isDefaultFallback: true
 }
 
+// The old build defaulted to Indore (22.7196, 75.8577) and could save it without the fallback flag.
+const isLegacyDefaultLocation = (loc) =>
+  Boolean(loc) &&
+  Math.abs(Number(loc.latitude) - 22.7196) < 0.0005 &&
+  Math.abs(Number(loc.longitude) - 75.8577) < 0.0005
+
 export const checkGeoPermissionFast = async (timeoutMs = 800) => {
   if (typeof navigator === "undefined" || !navigator.permissions || !navigator.permissions.query) {
     return "prompt"
@@ -755,6 +761,7 @@ export function useLocation() {
 
       const res = await userAPI.getLocation()
       const loc = res?.data?.data?.location
+      if (isLegacyDefaultLocation(loc)) return null
       if (loc?.latitude && loc?.longitude) {
         // Validate coordinates are in India range BEFORE attempting geocoding
         const isInIndiaRange = loc.latitude >= 6.5 && loc.latitude <= 37.1 && loc.longitude >= 68.7 && loc.longitude <= 97.4 && loc.longitude > 0
@@ -1359,7 +1366,7 @@ export function useLocation() {
           try {
             let loc = JSON.parse(stored)
             // An old auto-default (previously Indore) must not stick: replace it with the current default.
-            if (loc?.isDefaultFallback) {
+            if (loc?.isDefaultFallback || isLegacyDefaultLocation(loc)) {
               loc = DEFAULT_SERVICE_LOCATION
               localStorage.setItem("userLocation", JSON.stringify(loc))
             }
