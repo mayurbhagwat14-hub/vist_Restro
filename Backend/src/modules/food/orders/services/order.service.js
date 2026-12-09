@@ -710,7 +710,8 @@ export async function createOrder(userId, dto, bypassRazorpay = false) {
           note: initialStatus === "pending_payment" ? "Order created, awaiting payment" : "Order placed",
         },
       ],
-      note: String(dto.note || ""),
+      note: String(dto.note || "").trim().slice(0, 300),
+      restaurantNote: String(dto.restaurantNote || "").trim().slice(0, 300),
       sendCutlery: dto.sendCutlery !== false,
       deliveryFleet: String(dto.deliveryFleet || "standard"),
       scheduledAt: dto.scheduledAt ? new Date(dto.scheduledAt) : null,
@@ -1221,7 +1222,8 @@ async function createGroceryOrder(userId, dto, bypassRazorpay = false) {
         note: initialStatus === "pending_payment" ? "Order created, awaiting payment" : "Order placed",
       },
     ],
-    note: String(dto.note || "")
+    note: String(dto.note || "").trim().slice(0, 300),
+    restaurantNote: String(dto.restaurantNote || "").trim().slice(0, 300)
   });
 
   let razorpayPayload = null;
@@ -2413,6 +2415,44 @@ export async function assignDeliveryPartnerAdmin(
   if (!partner) throw new NotFoundError("Delivery partner not found");
   if (partner.status !== "approved") {
     throw new ValidationError(`Delivery partner is not approved (current status: ${partner.status})`);
+  }
+
+  // Zone rule: a rider may only be given orders from their own delivery zone.
+  {
+    const activeZones = await FoodZone.find({ isActive: true }).select("_id name zoneName coordinates").lean();
+    if (activeZones.length) {
+      // Order zone = the pickup restaurant's zone (falls back to its location, then the order's zone).
+      let orderZoneId = null;
+      const pickup = order.restaurantId
+        ? await FoodRestaurant.findById(order.restaurantId).select("zoneId location").lean()
+        : null;
+      if (pickup?.zoneId && activeZones.some((z) => String(z._id) === String(pickup.zoneId))) {
+        orderZoneId = String(pickup.zoneId);
+      } else if (Array.isArray(pickup?.location?.coordinates) && pickup.location.coordinates.length === 2) {
+        orderZoneId = await detectZoneIdForPoint(pickup.location.coordinates[1], pickup.location.coordinates[0]);
+      }
+      if (!orderZoneId && order.zoneId && activeZones.some((z) => String(z._id) === String(order.zoneId))) {
+        orderZoneId = String(order.zoneId);
+      }
+
+      if (orderZoneId) {
+        const orderZone = activeZones.find((z) => String(z._id) === orderZoneId);
+        const orderZoneName = orderZone?.name || orderZone?.zoneName || "this order's zone";
+        const riderZone = resolvePartnerZone(partner, activeZones);
+        const riderHasRealZone = riderZone.source === "assigned" || riderZone.source === "location" ||
+          (riderZone.source === "city" && activeZones.some((z) => String(z._id) === riderZone.zoneId));
+        if (!riderHasRealZone) {
+          throw new ValidationError(
+            `${partner.name || "This rider"} has no delivery zone yet. Set their zone in Deliveryman List (or they must go online inside ${orderZoneName}).`
+          );
+        }
+        if (riderZone.zoneId !== orderZoneId) {
+          throw new ValidationError(
+            `${partner.name || "This rider"} works in ${riderZone.zoneName}, but this order is in ${orderZoneName}. Assign a rider from ${orderZoneName}.`
+          );
+        }
+      }
+    }
   }
 
   const isOnline = partner.availabilityStatus === 'online';

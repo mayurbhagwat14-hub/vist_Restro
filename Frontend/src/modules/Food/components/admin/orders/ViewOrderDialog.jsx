@@ -278,15 +278,34 @@ export default function ViewOrderDialog({ isOpen, onOpenChange, order }) {
             </div>
           </div>
 
-          {/* Delivery Note */}
-          {order.note && (
+          {/* Customer Instructions: for the restaurant (kitchen) and for the delivery partner */}
+          {(order.restaurantNote || order.note) && (
             <div className="border-t border-slate-200 dark:border-slate-800 pt-4">
               <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-2">
                 <FileText className="w-4 h-4" />
-                Delivery Note
+                Customer Instructions
               </h3>
-              <div className="bg-orange-50 dark:bg-orange-950/30 text-orange-800 dark:text-orange-200 p-3 rounded-lg text-sm italic border border-orange-100 dark:border-orange-900/50">
-                "{order.note}"
+              <div className="grid gap-2 sm:grid-cols-2">
+                {order.restaurantNote && (
+                  <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900/50">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300 mb-1">
+                      🍽️ For Restaurant
+                    </p>
+                    <p className="text-sm text-amber-900 dark:text-amber-100 whitespace-pre-wrap break-words">
+                      {order.restaurantNote}
+                    </p>
+                  </div>
+                )}
+                {order.note && (
+                  <div className="p-3 rounded-lg border border-sky-200 bg-sky-50 dark:bg-sky-950/30 dark:border-sky-900/50">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300 mb-1">
+                      🛵 For Delivery Partner
+                    </p>
+                    <p className="text-sm text-sky-900 dark:text-sky-100 whitespace-pre-wrap break-words">
+                      {order.note}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           )}

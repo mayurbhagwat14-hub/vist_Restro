@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { FoodOrder } from '../models/order.model.js';
 const FoodRestaurant = mongoose.models.FoodRestaurant || mongoose.model('FoodRestaurant', new mongoose.Schema({}, { strict: false, collection: 'food_restaurants' }));
 import { FoodFeeSettings } from '../../admin/models/feeSettings.model.js';
+import { FoodItem } from '../../admin/models/food.model.js';
 import { FoodOffer } from '../../admin/models/offer.model.js';
 import { FoodOfferUsage } from '../../admin/models/offerUsage.model.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
@@ -21,6 +22,22 @@ const readLatLng = (point) => {
     ? { lat, lng }
     : null;
 };
+
+/**
+ * Admin "Delivery Zone Setup": when any active delivery zone exists, the delivery address must be
+ * inside one of them (exact polygon, no buffer — the admin draws the precise area).
+ */
+export async function assertInsideDeliveryArea(dto) {
+  const user = readLatLng(dto.deliveryAddress);
+  if (!user) return; // the fee calculation rejects missing coordinates with its own message
+  const { checkDeliveryAreaAt, OUT_OF_DELIVERY_AREA_MESSAGE } = await import('../../utils/deliveryAreaGeo.js');
+  const { deliverable } = await checkDeliveryAreaAt(user.lat, user.lng);
+  if (!deliverable) {
+    const err = new ValidationError(OUT_OF_DELIVERY_AREA_MESSAGE);
+    err.code = "OUT_OF_DELIVERY_AREA";
+    throw err;
+  }
+}
 
 /**
  * Admin "Delivery radius" (Delivery & Fee Settings): the customer must be within this many km
@@ -56,6 +73,55 @@ export async function assertWithinDeliveryRadius(dto, items, feeSettings) {
   }
 }
 
+/**
+ * Never trust prices sent by the client: replace each food item's unit price with the menu
+ * price from the database (the chosen variant's price when a variant is selected).
+ * Mutates the items in place so the created order stores the same, authoritative prices.
+ */
+async function applyAuthoritativeFoodPrices(items, dto) {
+  const foodItems = items.filter((it) => {
+    const type = it.moduleType || dto.moduleType;
+    return (!type || type === "food" || type === "unified" || type === "all") && mongoose.Types.ObjectId.isValid(String(it.itemId || ""));
+  });
+  if (!foodItems.length) return;
+
+  const ids = [...new Set(foodItems.map((it) => String(it.itemId)))];
+  const docs = await FoodItem.find({ _id: { $in: ids } }).select("name price variants isAvailable").lean();
+  const byId = new Map(docs.map((d) => [String(d._id), d]));
+
+  for (const it of foodItems) {
+    const doc = byId.get(String(it.itemId));
+    if (!doc) {
+      // A restaurant dish that is no longer on the menu (e.g. stale cart after a menu change):
+      // never fall back to the client's price.
+      if (it.restaurantId || dto.restaurantId) {
+        throw new ValidationError(`${it.name || "An item"} is no longer on the menu. Please remove it from your cart.`);
+      }
+      continue; // non-restaurant items (grocery/accessories) are priced by their own module
+    }
+    if (doc.isAvailable === false) {
+      throw new ValidationError(`${doc.name} is currently unavailable. Please remove it from your cart.`);
+    }
+    const variants = Array.isArray(doc.variants) ? doc.variants : [];
+    let unit = Number(doc.price);
+    if (variants.length) {
+      const wantedId = String(it.variantId || "").trim();
+      const wantedName = String(it.variantName || "").trim().toLowerCase();
+      const variant =
+        (wantedId && variants.find((v) => String(v._id) === wantedId)) ||
+        (wantedName && variants.find((v) => String(v.name || "").trim().toLowerCase() === wantedName)) ||
+        null;
+      if (variant) {
+        unit = Number(variant.price);
+        it.variantId = String(variant._id);
+        it.variantName = variant.name;
+        it.variantPrice = unit;
+      }
+    }
+    if (Number.isFinite(unit) && unit >= 0) it.price = unit;
+  }
+}
+
 export async function calculateOrderPricing(userId, dto) {
   // Resolve deliveryAddress if missing but deliveryAddressId is present
   if ((!dto.deliveryAddress || !dto.deliveryAddress.location) && dto.deliveryAddressId && userId) {
@@ -85,6 +151,7 @@ export async function calculateOrderPricing(userId, dto) {
   }
 
   const items = Array.isArray(dto.items) ? dto.items : [];
+  await applyAuthoritativeFoodPrices(items, dto);
   const subtotal = items.reduce(
     (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
     0,
@@ -99,6 +166,7 @@ export async function calculateOrderPricing(userId, dto) {
     gstRate: 0,
   };
 
+  await assertInsideDeliveryArea(dto);
   await assertWithinDeliveryRadius(dto, items, feeSettings);
 
   const packagingFee = 0;

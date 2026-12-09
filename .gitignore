@@ -117,3 +117,6 @@ temp_interactive_push.bat
 *.md
 config.bat
 
+
+# Local data backups (may contain personal data)
+Backend/backups/

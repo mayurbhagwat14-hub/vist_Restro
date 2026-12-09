@@ -165,6 +165,26 @@ router.get('/hero-banners/home-promotion/public', getPublicHomePromotionBannersC
 router.get('/hero-banners/gourmet/public', getPublicGourmetController);
 router.get('/landing/settings/public', getPublicLandingSettingsController);
 router.get('/zones/detect', detectZonePublicController);
+
+// Is delivery available at this location? (Delivery Zone Setup) — public, used for the
+// "You are too far" banner on home / restaurant pages.
+router.get('/delivery-areas/check', async (req, res, next) => {
+    try {
+        const lat = Number(req.query.lat);
+        const lng = Number(req.query.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+            return res.status(400).json({ success: false, message: 'Valid lat and lng are required' });
+        }
+        const { checkDeliveryAreaAt, OUT_OF_DELIVERY_AREA_MESSAGE } = await import('../../utils/deliveryAreaGeo.js');
+        const result = await checkDeliveryAreaAt(lat, lng);
+        res.status(200).json({
+            success: true,
+            data: { ...result, message: result.deliverable ? '' : OUT_OF_DELIVERY_AREA_MESSAGE }
+        });
+    } catch (error) {
+        next(error);
+    }
+});
 router.get('/zones/nearby', listZonesNearbyPublicController);
 router.get('/zones/public', listZonesPublicController);
 router.get('/stock/validate', validateStockController);

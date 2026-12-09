@@ -11,7 +11,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getGoogleMapsApiKey } from "@food/utils/googleMapsApiKey"
 import { adminAPI } from "@food/api"
 
-export default function ZoneSetup() {
+/**
+ * variant "app"      -> App/Service zones: where the app is accessible (Zone Setup).
+ * variant "delivery" -> Delivery zones: where delivery is available (Delivery Zone Setup).
+ */
+export default function ZoneSetup({ variant = "app" }) {
+  const isDelivery = variant === "delivery"
+  const zoneApi = isDelivery
+    ? { list: adminAPI.getDeliveryAreas, create: adminAPI.createDeliveryArea, update: adminAPI.updateDeliveryArea, remove: adminAPI.deleteDeliveryArea }
+    : { list: adminAPI.getZones, create: adminAPI.createZone, update: adminAPI.updateZone, remove: adminAPI.deleteZone }
+  const zoneWord = isDelivery ? "delivery zone" : "service zone"
   const [zones, setZones] = useState([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -57,7 +66,7 @@ export default function ZoneSetup() {
       }
     })
     fetchZones()
-    fetchGlobalServiceSetting()
+    if (!isDelivery) fetchGlobalServiceSetting()
   }, [])
 
   const fetchGlobalServiceSetting = async () => {
@@ -102,7 +111,7 @@ export default function ZoneSetup() {
   const fetchZones = async () => {
     try {
       setLoading(true)
-      const res = await adminAPI.getZones()
+      const res = await zoneApi.list()
       if (res?.data?.success) {
         setZones(res.data.data?.zones || [])
       }
@@ -441,13 +450,13 @@ export default function ZoneSetup() {
 
       let res
       if (selectedZone) {
-        res = await adminAPI.updateZone(selectedZone._id || selectedZone.id, payload)
+        res = await zoneApi.update(selectedZone._id || selectedZone.id, payload)
       } else {
-        res = await adminAPI.createZone(payload)
+        res = await zoneApi.create(payload)
       }
 
       if (res?.data?.success) {
-        toast.success(selectedZone ? "Zone updated successfully!" : "New service zone created!")
+        toast.success(selectedZone ? "Zone updated successfully!" : `New ${zoneWord} created!`)
         fetchZones()
         handleResetForm()
       }
@@ -462,7 +471,7 @@ export default function ZoneSetup() {
   // Toggle active switch direct action
   const handleToggleActive = async (zone) => {
     try {
-      const res = await adminAPI.updateZone(zone._id || zone.id, {
+      const res = await zoneApi.update(zone._id || zone.id, {
         isActive: !zone.isActive
       })
       if (res?.data?.success) {
@@ -477,10 +486,10 @@ export default function ZoneSetup() {
 
   // Delete Zone
   const handleDeleteZone = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this service zone? Products mapped to this zone might become globally visible.")) return
+    if (!window.confirm(isDelivery ? "Delete this delivery zone? Customers in this area will no longer get delivery (unless another delivery zone covers them)." : "Are you sure you want to delete this service zone? Products mapped to this zone might become globally visible.")) return
 
     try {
-      const res = await adminAPI.deleteZone(id)
+      const res = await zoneApi.remove(id)
       if (res?.data?.success) {
         toast.success("Zone removed successfully.")
         fetchZones()
@@ -503,16 +512,18 @@ export default function ZoneSetup() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <MapPin className="h-6 w-6 text-[#5C381E]" /> Service Zone Configuration
+              <MapPin className="h-6 w-6 text-[#5C381E]" /> {isDelivery ? "Delivery Zone Setup" : "Service Zone Configuration"}
             </h1>
             <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
-              Define operational boundaries for Food, Grocery, Accessories, and Services.
+              {isDelivery
+                ? "Draw the areas where delivery is available. Customers outside every active delivery zone see \"Delivery is not available at your location right now.\" If no delivery zone is active, delivery works across the whole app zone."
+                : "Define operational boundaries for Food, Grocery, Accessories, and Services."}
             </p>
           </div>
           <Button
             onClick={() => {
               fetchZones()
-              fetchGlobalServiceSetting()
+              if (!isDelivery) fetchGlobalServiceSetting()
             }}
             variant="outline"
             size="sm"
@@ -523,7 +534,8 @@ export default function ZoneSetup() {
           </Button>
         </div>
 
-        {/* Platform-Level Service Coverage Control */}
+        {/* Platform-Level Service Coverage Control (app zones only) */}
+        {!isDelivery && (
         <Card className="shadow-sm border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
           <CardHeader className="pb-3 border-b border-slate-100 dark:border-zinc-800/80 bg-slate-50/50 dark:bg-zinc-900/50">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -581,6 +593,8 @@ export default function ZoneSetup() {
           </CardContent>
         </Card>
 
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
           {/* List of Zones */}
@@ -588,7 +602,7 @@ export default function ZoneSetup() {
             <Card className="shadow-sm border-slate-200">
               <CardHeader className="pb-3 border-b border-slate-100">
                 <CardTitle className="text-base font-bold flex items-center justify-between">
-                  <span>Defined Service Zones</span>
+                  <span>{isDelivery ? "Defined Delivery Zones" : "Defined Service Zones"}</span>
                   <span className="text-xs bg-[#5C381E]/10 text-[#5C381E] px-2 py-0.5 rounded-full font-medium">
                     {zones.length} Active
                   </span>

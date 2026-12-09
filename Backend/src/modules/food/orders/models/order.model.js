@@ -320,7 +320,10 @@ const orderSchema = new mongoose.Schema(
             type: orderRatingsSchema,
             default: () => ({})
         },
+        /** Customer's instructions for the delivery partner (shown in the rider app). */
         note: { type: String, default: '', trim: true },
+        /** Customer's instructions for the restaurant / kitchen (e.g. "less spicy"). */
+        restaurantNote: { type: String, default: '', trim: true, maxlength: 300 },
         acceptanceWindowSeconds: { type: Number, default: 240, min: 1 },
         acceptanceDeadlineAt: { type: Date, default: null },
         sendCutlery: { type: Boolean, default: true },

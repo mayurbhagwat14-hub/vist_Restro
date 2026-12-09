@@ -465,6 +465,49 @@ export const getSupportTicketByIdAndPartner = async (ticketId, deliveryPartnerId
     return ticket;
 };
 
+const RIDER_LOCATION_FRESH_MS = 15 * 60 * 1000;
+
+/**
+ * Throws a clear error unless the rider's current location is inside their delivery zone.
+ * Uses the coordinates sent with the request, else the last location saved in the last 15 minutes.
+ */
+export async function assertRiderInsideZone(partner, latitude, longitude) {
+    const { FoodZone } = await import('../../admin/models/zone.model.js');
+    const { isPointInZonePolygon } = await import('../../utils/zoneGeo.js');
+
+    const zones = await FoodZone.find({ isActive: true }).select('_id name zoneName coordinates').lean();
+    if (!zones.length) return; // no zones configured -> nothing to enforce
+
+    let lat = typeof latitude === 'number' ? latitude : null;
+    let lng = typeof longitude === 'number' ? longitude : null;
+    if (lat === null || lng === null) {
+        const fresh = partner.lastLocationAt && Date.now() - new Date(partner.lastLocationAt).getTime() <= RIDER_LOCATION_FRESH_MS;
+        if (fresh && typeof partner.lastLat === 'number' && typeof partner.lastLng === 'number') {
+            lat = partner.lastLat;
+            lng = partner.lastLng;
+        }
+    }
+    if (lat === null || lng === null) {
+        throw new ValidationError('Turn on your location (GPS) to go online.');
+    }
+
+    let allowed = zones;
+    if (partner.zoneId) {
+        allowed = zones.filter((z) => String(z._id) === String(partner.zoneId));
+        if (!allowed.length) {
+            throw new ValidationError('Your assigned delivery zone is not active. Please contact support.');
+        }
+    }
+
+    const inside = allowed.some((z) => isPointInZonePolygon(lat, lng, z.coordinates || []));
+    if (!inside) {
+        const names = allowed.map((z) => z.name || z.zoneName).filter(Boolean).join(', ');
+        throw new ValidationError(
+            `You are outside your delivery zone${names ? ` (${names})` : ''}. Go online from inside the zone.`
+        );
+    }
+}
+
 export const updateDeliveryAvailability = async (userId, payload) => {
     const partner = await FoodDeliveryPartner.findById(userId);
     if (!partner) {
@@ -474,7 +517,14 @@ export const updateDeliveryAvailability = async (userId, payload) => {
     let validStatus = 'offline';
     if (status === 'online' || status === true) validStatus = 'online';
     else if (status === 'offline' || status === false) validStatus = 'offline';
-    
+
+    // Zone rule: a rider may only GO online from inside their delivery zone (admin-assigned zone,
+    // or any active zone when none is assigned). Riders already online are not kicked offline
+    // mid-trip when they drive out; the check runs on the offline -> online switch.
+    if (validStatus === 'online' && partner.availabilityStatus !== 'online') {
+        await assertRiderInsideZone(partner, latitude, longitude);
+    }
+
     partner.availabilityStatus = validStatus;
     if (typeof latitude === 'number' && typeof longitude === 'number') {
         partner.lastLocation = {

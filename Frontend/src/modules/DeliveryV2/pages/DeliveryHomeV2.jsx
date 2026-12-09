@@ -7,6 +7,7 @@ import { useDeliveryNotificationsContext } from '@/modules/DeliveryV2/components
 import { writeOrderTracking } from '@food/realtimeTracking';
 import { deliveryAPI } from '@food/api';
 import { toast } from 'sonner';
+import { setRiderOnline, getApiErrorMessage } from '@delivery/utils/onlineStatus';
 import { mapOrderLocations } from '@/modules/DeliveryV2/utils/orderMapping';
 
 // Components
@@ -496,7 +497,14 @@ export default function DeliveryHomeV2({ tab = 'home' }) {
 
   // 2. Online/Offline Status Sync (Low Frequency)
   useEffect(() => {
-    deliveryAPI.updateOnlineStatus(isOnline).catch(() => {});
+    let cancelled = false;
+    setRiderOnline(isOnline).catch((err) => {
+      if (cancelled || !isOnline) return;
+      // Backend refused to put the rider online (outside delivery zone / GPS off): reflect it in the UI.
+      useDeliveryStore.getState().setOnline(false);
+      toast.error(getApiErrorMessage(err), { id: 'rider-online-refused' });
+    });
+    return () => { cancelled = true; };
   }, [isOnline]);
 
   // 3. Location logic (Smart Frequency Tracking) — Feed map only

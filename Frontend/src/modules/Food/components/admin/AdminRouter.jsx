@@ -258,7 +258,8 @@ export default function AdminRouter() {
             <Route path="order-refunds/new" element={<NewRefundRequests />} />
 
             {/* ZONE MANAGEMENT */}
-            <Route path="zones" element={<ZoneSetup />} />
+            <Route path="zones" element={<ZoneSetup key="app-zones" />} />
+            <Route path="delivery-zones" element={<ZoneSetup key="delivery-zones" variant="delivery" />} />
 
             {/* RESTAURANT MANAGEMENT */}
             <Route path="restaurants" element={<RestaurantsList />} />

@@ -229,13 +229,25 @@ export default function Cart() {
       return ""
     }
   })
+  // Customer's instructions for the restaurant / kitchen (separate from the delivery note above).
+  const [restaurantNote, setRestaurantNote] = useState(() => {
+    try {
+      if (typeof window === "undefined") return ""
+      const raw = window.localStorage.getItem(CART_ORDER_NOTE_STORAGE_KEY)
+      if (!raw) return ""
+      const stored = JSON.parse(raw)
+      return String(stored?.restaurantNote || "")
+    } catch {
+      return ""
+    }
+  })
   const [showNoteInput, setShowNoteInput] = useState(() => {
     try {
       if (typeof window === "undefined") return false
       const raw = window.localStorage.getItem(CART_ORDER_NOTE_STORAGE_KEY)
       if (!raw) return false
       const stored = JSON.parse(raw)
-      const storedNote = String(stored?.note || "")
+      const storedNote = String(stored?.note || "") + String(stored?.restaurantNote || "")
       return Boolean(stored?.showNoteInput) || storedNote.trim().length > 0
     } catch {
       return false
@@ -635,13 +647,14 @@ export default function Cart() {
         CART_ORDER_NOTE_STORAGE_KEY,
         JSON.stringify({
           note,
+          restaurantNote,
           showNoteInput,
         })
       )
     } catch {
       // Ignore storage errors and keep note flow working.
     }
-  }, [note, showNoteInput])
+  }, [note, restaurantNote, showNoteInput])
 
   const handleRecipientEditToggle = () => {
     if (!isEditingRecipient) {
@@ -1117,7 +1130,7 @@ export default function Cart() {
         }
       } catch (error) {
         if (ignore) return;
-        if (error?.response?.data?.code === "OUT_OF_DELIVERY_RADIUS") {
+        if (["OUT_OF_DELIVERY_RADIUS", "OUT_OF_DELIVERY_AREA"].includes(error?.response?.data?.code)) {
           setOutOfRadiusMessage(error.response.data.error || "You are too far. Delivery is not available here right now.")
         } else {
           setOutOfRadiusMessage("")
@@ -1865,6 +1878,7 @@ export default function Cart() {
         restaurantName: activeCartTab === 'food' ? (finalRestaurantName || undefined) : undefined,
         pricing: orderPricing,
         note: note || "",
+        restaurantNote: restaurantNote || "",
         sendCutlery: sendCutlery !== false,
         paymentMethod: selectedPaymentMethod,
         // `useZone()` can return `null`. Zod expects string/undefined, not null.
@@ -1929,6 +1943,7 @@ export default function Cart() {
         window.dispatchEvent(new CustomEvent('order-placed', { detail: { order } }))
         clearCart()
         setNote("")
+        setRestaurantNote("")
         setShowNoteInput(false)
         try {
           window.localStorage.removeItem(CART_ORDER_NOTE_STORAGE_KEY)
@@ -1963,6 +1978,7 @@ export default function Cart() {
         window.dispatchEvent(new CustomEvent('order-placed', { detail: { order } }))
         clearCart()
         setNote("")
+        setRestaurantNote("")
         setShowNoteInput(false)
         try {
           window.localStorage.removeItem(CART_ORDER_NOTE_STORAGE_KEY)
@@ -2092,6 +2108,7 @@ export default function Cart() {
               window.dispatchEvent(new CustomEvent('order-placed', { detail: { order } }))
               clearCart()
               setNote("")
+        setRestaurantNote("")
               setShowNoteInput(false)
               try {
                 window.localStorage.removeItem(CART_ORDER_NOTE_STORAGE_KEY)
@@ -2182,6 +2199,10 @@ export default function Cart() {
       else if (error.response) {
         // Server responded with error status
         errorMessage = error.response.data?.error || error.response.data?.message || `Server error: ${error.response.status}`
+        // Outside the delivery zone / radius: keep the red notice and disable "Place Order".
+        if (["OUT_OF_DELIVERY_RADIUS", "OUT_OF_DELIVERY_AREA"].includes(error.response.data?.code)) {
+          setOutOfRadiusMessage(errorMessage)
+        }
       }
       // Handle other errors
       else if (error.message) {
@@ -2506,7 +2527,7 @@ export default function Cart() {
                   className="flex-1 flex items-center gap-2 px-3 md:px-4 py-2 md:py-3 border border-gray-200 dark:border-gray-700 rounded-lg md:rounded-xl text-sm md:text-base text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
                 >
                   <FileText className="h-4 w-4 md:h-5 md:w-5" />
-                  <span className="truncate">{note || "Add a note for the delivery partner"}</span>
+                  <span className="truncate">{restaurantNote || note || "Add instructions for restaurant & delivery partner"}</span>
                 </button>
                 {activeCartTab === 'food' && (
                   <button
@@ -2524,8 +2545,22 @@ export default function Cart() {
               {/* Note Input */}
               {showNoteInput && (
                 <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-3 md:py-4 rounded-lg md:rounded-xl border border-slate-100 dark:border-gray-800">
-                  <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">
-                    Delivery instructions
+                  <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                    Instructions for restaurant
+                  </p>
+                  <textarea
+                    value={restaurantNote}
+                    onChange={(e) => setRestaurantNote(e.target.value)}
+                    placeholder="Eg. Less spicy, no onion, extra chutney"
+                    className="w-full border border-gray-200 dark:border-gray-700 rounded-lg md:rounded-xl p-3 md:p-4 text-sm md:text-base resize-none h-20 md:h-24 focus:outline-none focus:border-[#5C381E] dark:focus:border-[#5C381E] bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-gray-100"
+                    maxLength={240}
+                  />
+                  <div className="mt-1 mb-4 flex justify-end">
+                    <span className="text-[11px] text-gray-400 dark:text-gray-500 whitespace-nowrap">{restaurantNote.length}/240</span>
+                  </div>
+
+                  <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                    Instructions for delivery partner
                   </p>
                   <textarea
                     value={note}
@@ -2536,7 +2571,7 @@ export default function Cart() {
                   />
                   <div className="mt-2 flex items-center justify-between gap-3">
                     <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                      This note will be saved with the order.
+                      Both instructions are saved with your order.
                     </p>
                     <span className="text-[11px] text-gray-400 dark:text-gray-500 whitespace-nowrap">
                       {note.length}/240
@@ -3054,7 +3089,7 @@ export default function Cart() {
                 <MapPin className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-red-700 dark:text-red-300">{outOfRadiusMessage}</p>
-                  <p className="text-[11px] text-red-600/90 dark:text-red-300/80 mt-0.5">Please choose a delivery address closer to the restaurant.</p>
+                  <p className="text-[11px] text-red-600/90 dark:text-red-300/80 mt-0.5">Please choose a delivery address inside our delivery area.</p>
                 </div>
                 <button
                   type="button"

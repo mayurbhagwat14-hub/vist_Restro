@@ -353,6 +353,14 @@ export default function OrdersTable({
                 {visibleColumns.orderId && (
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className="text-sm font-medium text-slate-900">{order.orderId}</span>
+                    {(order.restaurantNote || order.note) && (
+                      <span
+                        className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                        title={[order.restaurantNote && `Restaurant: ${order.restaurantNote}`, order.note && `Delivery: ${order.note}`].filter(Boolean).join(" | ")}
+                      >
+                        📝 Instructions
+                      </span>
+                    )}
                   </td>
                 )}
                 {visibleColumns.orderDate && (
@@ -771,6 +779,11 @@ export default function OrdersTable({
                     <span className="text-sm font-bold text-slate-900 tracking-tight">
                       {order.orderId}
                     </span>
+                    {(order.restaurantNote || order.note) && (
+                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                        📝 Instructions
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-0.5 font-medium">
                     {order.date}, {order.time}

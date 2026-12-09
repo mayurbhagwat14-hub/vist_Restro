@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { HelpCircle, ArrowRight, Phone, Ambulance, AlertTriangle, Shield, ShieldCheck, User } from "lucide-react";
 import { toast } from "sonner";
 import { deliveryAPI } from "@food/api";
+import { getApiErrorMessage } from "@delivery/utils/onlineStatus";
 import { useCompanyName } from "@food/hooks/useCompanyName";
 import { getCachedSettings, loadBusinessSettings } from "@food/utils/businessSettings";
 const debugLog = (...args) => {}
@@ -232,7 +233,8 @@ export default function FeedNavbar({ className = "" }) {
       debugError('? Error updating online status in backend:', error);
       // Revert state if backend update fails
       setIsOnline(!next);
-      toast.error('Failed to update status. Please try again.');
+      // Show the backend reason, e.g. "You are outside your delivery zone (Barnala)".
+      toast.error(getApiErrorMessage(error, 'Failed to update status. Please try again.'));
     }
   };
 

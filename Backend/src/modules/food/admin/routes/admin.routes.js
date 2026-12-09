@@ -11,6 +11,7 @@ import * as adminNotificationController from '../controllers/adminNotification.c
 import * as orderController from '../../orders/controllers/order.controller.js';
 import { getAdminPageController, upsertAdminPageController } from '../controllers/pageContent.controller.js';
 import * as adminWalletController from '../controllers/adminWallet.controller.js';
+import * as deliveryAreaController from '../controllers/deliveryArea.controller.js';
 import { FoodAdmin } from '../../../../core/admin/admin.model.js';
 import { requireAdminPermission, requireAnyAdminPermission } from '../../../../core/roles/adminPermission.middleware.js';
 import * as adminPromotionsController from '../controllers/adminPromotions.controller.js';
@@ -57,6 +58,7 @@ const resolveSectionFromRequest = (path = '', method = '') => {
     if (path.startsWith('/zones')) return 'zone_management'; // keeping permission key for Zones
     if (path.startsWith('/categories') || path.startsWith('/foods')) return 'food_management';
     if (path.startsWith('/offers')) return 'promotions_management';
+    if (path.startsWith('/delivery-areas')) return 'zone_management'; // Delivery Zone Setup
     if (path.startsWith('/orders')) return 'order_management';
     if (path.startsWith('/delivery') || path.startsWith('/delivery-cash-limit') || path.startsWith('/delivery-emergency-help') || path.startsWith('/delivery-partners')) return 'delivery_management';
     if (path.startsWith('/feedback-experiences')) return 'report_management';
@@ -301,6 +303,13 @@ router.get(
 router.post('/zones', adminController.createZone);
 router.patch('/zones/:id', adminController.updateZone);
 router.delete('/zones/:id', adminController.deleteZone);
+
+// ----- Delivery Zones (polygons where delivery is available; separate from app zones) -----
+router.get('/delivery-areas', deliveryAreaController.listDeliveryAreas);
+router.get('/delivery-areas/:id', deliveryAreaController.getDeliveryArea);
+router.post('/delivery-areas', deliveryAreaController.createDeliveryArea);
+router.patch('/delivery-areas/:id', deliveryAreaController.updateDeliveryArea);
+router.delete('/delivery-areas/:id', deliveryAreaController.deleteDeliveryArea);
 
 // ----- Global Orders -----
 router.get(

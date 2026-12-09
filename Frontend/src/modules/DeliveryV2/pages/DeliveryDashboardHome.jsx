@@ -35,6 +35,7 @@ import { useDeliveryStore, dedupeOrdersByIdentity } from '@/modules/DeliveryV2/s
 import { useDeliveryNotificationsContext } from '@/modules/DeliveryV2/components/DeliveryRealtimeShell';
 import useNotificationInbox from '@food/hooks/useNotificationInbox';
 import { toast } from 'sonner';
+import { setRiderOnline, getApiErrorMessage } from '@delivery/utils/onlineStatus';
 
 export default function DeliveryDashboardHome({ onNavigateTab }) {
   const navigate = useNavigate();
@@ -296,26 +297,13 @@ export default function DeliveryDashboardHome({ onNavigateTab }) {
     const nextState = !isOnline;
     toggleOnline();
     try {
-      if (nextState) {
-        if ('geolocation' in navigator) {
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              deliveryAPI
-                .updateLocation(pos.coords.latitude, pos.coords.longitude, true)
-                .catch(() => {});
-            },
-            () => {},
-            { enableHighAccuracy: true }
-          );
-        }
-        await deliveryAPI.updateOnlineStatus(true);
-        toast.success('Duty Online — Ready for incoming orders');
-      } else {
-        await deliveryAPI.updateOnlineStatus(false);
-        toast.info('Duty Paused — Offline mode active');
-      }
+      // Going online sends GPS first; the backend refuses if the rider is outside their zone.
+      await setRiderOnline(nextState);
+      if (nextState) toast.success('Duty Online — Ready for incoming orders');
+      else toast.info('Duty Paused — Offline mode active');
     } catch (err) {
-      console.warn('Online status update warning:', err);
+      useDeliveryStore.getState().setOnline(!nextState);
+      toast.error(getApiErrorMessage(err));
     }
   };
 

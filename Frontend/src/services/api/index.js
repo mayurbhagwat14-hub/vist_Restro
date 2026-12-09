@@ -821,6 +821,16 @@ export const adminAPI = {
   deleteZone: (id) =>
     apiClient.delete(`/food/admin/zones/${id}`, { contextModule: "admin" }),
 
+  /** Delivery Zones: polygons where delivery is available (separate from app/service zones). */
+  getDeliveryAreas: (params = {}) =>
+    apiClient.get("/food/admin/delivery-areas", { params, contextModule: "admin" }),
+  createDeliveryArea: (body) =>
+    apiClient.post("/food/admin/delivery-areas", body ?? {}, { contextModule: "admin" }),
+  updateDeliveryArea: (id, body) =>
+    apiClient.patch(`/food/admin/delivery-areas/${id}`, body ?? {}, { contextModule: "admin" }),
+  deleteDeliveryArea: (id) =>
+    apiClient.delete(`/food/admin/delivery-areas/${id}`, { contextModule: "admin" }),
+
   // ============================
   // GLOBAL SERVICE SETTING
   // ============================
