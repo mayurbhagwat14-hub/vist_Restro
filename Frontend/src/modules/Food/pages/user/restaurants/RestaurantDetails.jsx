@@ -1209,11 +1209,6 @@ function RestaurantDetailsContent() {
       return
     }
 
-    if (item.quantity !== undefined && newQuantity > item.quantity) {
-      toast.error(`Only ${item.quantity} items left in stock`)
-      return
-    }
-
     // preferredVariant === null means the user selected the base item (no variant)
     // preferredVariant === a variant object means a specific variant was chosen
     const resolvedVariant = preferredVariant !== undefined ? preferredVariant : null
@@ -2660,7 +2655,7 @@ function RestaurantDetailsContent() {
                                     <Plus size={14} className="stroke-[3px]" />
                                   </button>
                                 </motion.div>
-                              ) : item.quantity === 0 ? (
+                              ) : item.isAvailable === false ? (
                                 <span className={`${item.image ? "absolute -bottom-2 left-1/2 -translate-x-1/2" : "relative"} bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 border border-gray-200 dark:border-gray-700/50 font-bold px-4 py-1.5 rounded-lg text-[10px] uppercase tracking-wider whitespace-nowrap cursor-not-allowed shadow-sm`}>
                                   Out of Stock
                                 </span>
@@ -3578,17 +3573,13 @@ function RestaurantDetailsContent() {
                       {selectedItem.description}
                     </p>
 
-                    <div className="mt-2 mb-4 flex items-center gap-2 text-xs font-bold">
-                      {selectedItem.quantity > 0 && selectedItem.quantity - getDishQuantity(selectedItem, selectedVariantId) > 0 ? (
-                        <span className="text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-950/20 px-2.5 py-1 rounded">
-                          In Stock ({selectedItem.quantity - getDishQuantity(selectedItem, selectedVariantId)} items left)
-                        </span>
-                      ) : (
+                    {selectedItem.isAvailable === false && (
+                      <div className="mt-2 mb-4 flex items-center gap-2 text-xs font-bold">
                         <span className="text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/20 px-2.5 py-1 rounded">
                           Out of Stock
                         </span>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     {/* Highly Reordered Progress Bar */}
                     {isRecommendedItem(selectedItem) && (
@@ -3717,7 +3708,7 @@ function RestaurantDetailsContent() {
                       </div>
 
                       {/* Add Item Button */}
-                      {selectedItem.quantity === 0 ? (
+                      {selectedItem.isAvailable === false ? (
                         <Button
                           disabled
                           className="flex-1 h-[44px] rounded-lg font-semibold flex items-center justify-center bg-gray-200 dark:bg-gray-800 text-gray-400 dark:text-gray-500 cursor-not-allowed border border-gray-300/40 dark:border-gray-700/40"

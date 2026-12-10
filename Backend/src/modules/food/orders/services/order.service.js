@@ -2959,9 +2959,8 @@ async function deductStock(items, moduleType) {
   try {
     const db = mongoose.connection.db;
     let collectionName = '';
-    if (moduleType === 'food') {
-      collectionName = 'food_items';
-    } else if (moduleType === 'grocery') {
+    // Food is not stock-tracked, so only grocery and accessories are deducted.
+    if (moduleType === 'grocery') {
       collectionName = 'grocery_products';
     } else if (moduleType === 'accessories') {
       collectionName = 'accessories_products';

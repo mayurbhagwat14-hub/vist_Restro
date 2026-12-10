@@ -167,7 +167,8 @@ export const validateStockController = async (req, res, next) => {
             const { FoodItem } = await import('../../admin/models/food.model.js');
             const item = await FoodItem.findById(itemId).lean();
             if (item) {
-                stock = item.quantity || 0;
+                // Dishes are cooked to order: no stock count, only the availability toggle.
+                stock = Number.MAX_SAFE_INTEGER;
                 isAvailable = item.isAvailable !== false && item.approvalStatus === 'approved';
             }
         } else if (type === 'grocery') {

@@ -45,7 +45,6 @@ const createFoodForm = () => ({
   isAvailable: true,
   preparationTime: lastSelectedTimingForAdd,
   zoneId: "global",
-  quantity: "",
 })
 
 const createVariantDraft = (variant = {}) => ({
@@ -255,7 +254,6 @@ export default function FoodsList() {
           description: f.description || "",
           preparationTime: f.preparationTime || "",
           isAvailable: f.isAvailable !== false,
-          quantity: f.quantity || 0,
           zoneId: f.zoneId || null,
           createdAt: f.createdAt,
           updatedAt: f.updatedAt,
@@ -413,7 +411,6 @@ export default function FoodsList() {
       foodType: String(food.foodType || "Non-Veg"),
       isAvailable: food.isAvailable !== false,
       preparationTime: String(food.preparationTime || ""),
-      quantity: String(food.quantity || 0),
     })
     setSelectedImageFile(null)
     setImagePreviewUrl(String(food.image || ""))
@@ -568,7 +565,6 @@ export default function FoodsList() {
         foodType: foodForm.foodType === "Veg" ? "Veg" : "Non-Veg",
         isAvailable: foodForm.isAvailable !== false,
         preparationTime: String(foodForm.preparationTime || "").trim(),
-        quantity: foodForm.quantity !== "" ? Number(foodForm.quantity) : 0,
       }
 
       if (foodFormMode === "edit") {
@@ -835,9 +831,6 @@ export default function FoodsList() {
                   Zone
                 </th>
                 <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-700 uppercase tracking-wider">
-                  Quantity
-                </th>
-                <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-700 uppercase tracking-wider">
                   Restaurant
                 </th>
                 <th className="px-6 py-4 text-center text-[10px] font-bold text-slate-700 uppercase tracking-wider">
@@ -848,7 +841,7 @@ export default function FoodsList() {
             <tbody className="bg-white divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-20 text-center">
+                  <td colSpan={8} className="px-6 py-20 text-center">
                     <div className="flex flex-col items-center justify-center">
                       <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-2" />
                       <p className="text-sm text-slate-500">Loading foods...</p>
@@ -857,7 +850,7 @@ export default function FoodsList() {
                 </tr>
               ) : foods.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-20 text-center">
+                  <td colSpan={8} className="px-6 py-20 text-center">
                     <div className="flex flex-col items-center justify-center">
                       <p className="text-lg font-semibold text-slate-700 mb-1">No Data Found</p>
                       <p className="text-sm text-slate-500">No food items match your search or restaurant filter</p>
@@ -918,11 +911,6 @@ export default function FoodsList() {
                       </div>
                     </td>
 
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex flex-col">
-                        <span className="text-sm font-medium text-slate-800">{food.quantity || 0}</span>
-                      </div>
-                    </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="text-sm text-slate-700">{food.restaurantName || "-"}</span>
                     </td>
@@ -1224,29 +1212,6 @@ export default function FoodsList() {
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
                 </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Quantity</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  placeholder="Ex: 100"
-                  value={foodForm.quantity}
-                  onKeyDown={(e) => {
-                    if (
-                      !/^[0-9]$/.test(e.key) &&
-                      !["Backspace", "ArrowLeft", "ArrowRight", "Delete", "Tab"].includes(e.key)
-                    ) {
-                      e.preventDefault();
-                    }
-                  }}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/[^0-9]/g, '');
-                    setFoodForm((prev) => ({ ...prev, quantity: val }));
-                  }}
-                  className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white dark:bg-slate-800 dark:border-slate-700 dark:text-white"
-                />
               </div>
               <div className="flex items-center gap-6 pt-7">
                 <label className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
