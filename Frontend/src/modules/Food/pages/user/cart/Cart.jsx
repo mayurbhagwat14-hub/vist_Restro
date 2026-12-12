@@ -377,6 +377,7 @@ export default function Cart() {
   // Menu-based suggestions (desserts, drinks, recommended) + image lookup for cart items
   const [menuItems, setMenuItems] = useState([])
   const [loadingMenuSuggestions, setLoadingMenuSuggestions] = useState(false)
+  const [suggestionFilter, setSuggestionFilter] = useState("All")
 
   const suggestedAddons = useMemo(() => {
     if (!Array.isArray(addons) || addons.length === 0) return []
@@ -1407,13 +1408,30 @@ export default function Cart() {
     return pickImage(match)
   }
 
-  // Desserts / drinks first, then recommended, then others; excludes items already in cart
+  // Mixed suggestions: desserts, drinks, starters, mains, breads... interleaved so every
+  // category shows up (not only sweets). Excludes items already in cart.
   const menuSuggestions = useMemo(() => {
     if (menuItems.length === 0) return []
     const inCart = new Set(cart.flatMap((c) => [String(c.itemId || ""), String(c.id || ""), String(c.name || "").toLowerCase()]))
-    const sweetRe = /(dessert|sweet|ice ?cream|kulfi|gulab|jamun|rasmalai|halwa|kheer|brownie|cake|pastry|mithai|sundae|falooda|rabri|shrikhand)/i
-    const drinkRe = /(beverage|drink|shake|lassi|juice|mocktail|soda|cola|coffee|tea|smoothie|mojito|chaas|buttermilk|cold ?drink)/i
-    const sideRe = /(starter|side|snack|fries|papad|raita|salad|bread|roti|naan)/i
+    // Order matters: drinks are checked first so "Cold Coffee with Ice Cream" / "Sweet Lassi" = Drink
+    const CATEGORIES = [
+      { tag: "Drink", re: /(beverage|drink|shake|lassi|juice|mocktail|soda|cola|coffee|\btea\b|chai|smoothie|mojito|chaas|buttermilk|lemonade|nimbu|cooler|frappe|red ?bull|water)/i },
+      { tag: "Dessert", re: /(dessert|sweets\b|ice ?cream|kulfi|gulab|jamun|rasmalai|rasgulla|halwa|kheer|brownie|cake|pastry|mithai|sundae|falooda|rabri|shrikhand|jalebi|pudding|mousse|waffle)/i },
+      { tag: "Soup", re: /(soup|shorba)/i },
+      { tag: "Bread", re: /(bread|roti|naan|paratha|kulcha|chapati|puri|bhatura)/i },
+      { tag: "Rice", re: /(rice|biryani|pulao|khichdi|fried rice)/i },
+      { tag: "Starter", re: /(starter|appetizer|snack|tikka|kebab|kabab|pakora|pakoda|fries|chilli|manchurian|crispy|65|roll|momo|spring|papad|chaat|tandoor)/i },
+      { tag: "Side", re: /(raita|salad|side|dal|curd|pickle)/i },
+      { tag: "Main", re: /(main|curry|masala|paneer|gravy|sabzi|kofta|noodles|pasta|pizza|burger|sandwich|thali|combo)/i },
+    ]
+    const classify = (it) => {
+      // Section name is the most reliable signal, then item name
+      for (const text of [String(it._section || ""), `${it.name || ""} ${it.category || ""}`]) {
+        const hit = CATEGORIES.find((c) => c.re.test(text))
+        if (hit) return hit.tag
+      }
+      return "More"
+    }
     const seen = new Set()
     const scored = menuItems
       .filter((it) => {
@@ -1428,18 +1446,28 @@ export default function Cart() {
         return Number(it.price) > 0
       })
       .map((it) => {
-        const text = `${it._section} ${it.name} ${it.category || ""}`
+        const isBestseller = it.isRecommended === true || String(it.isRecommended) === "true"
         let score = 0
-        let tag = ""
-        if (sweetRe.test(text)) { score += 100; tag = "Dessert" }
-        else if (drinkRe.test(text)) { score += 80; tag = "Drink" }
-        else if (sideRe.test(text)) { score += 30; tag = "Side" }
-        if (it.isRecommended === true || String(it.isRecommended) === "true") { score += 40; tag = tag || "Bestseller" }
+        if (isBestseller) score += 40
         if (pickImage(it)) score += 15
-        return { ...it, _score: score, _tag: tag }
+        return { ...it, _score: score, _tag: classify(it), _bestseller: isBestseller }
       })
       .sort((a, b) => b._score - a._score)
-    return scored.slice(0, 12)
+
+    // Group by category, then round-robin so the row is a real mix
+    const order = ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side", "More"]
+    const groups = new Map(order.map((t) => [t, []]))
+    scored.forEach((it) => groups.get(it._tag)?.push(it))
+    const mixed = []
+    let added = true
+    while (mixed.length < 16 && added) {
+      added = false
+      for (const t of order) {
+        const next = groups.get(t).shift()
+        if (next) { mixed.push(next); added = true; if (mixed.length >= 16) break }
+      }
+    }
+    return mixed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuItems, cart, vegMode])
 
@@ -2905,14 +2933,35 @@ export default function Cart() {
                   <div className="flex items-center justify-between mb-3 md:mb-4">
                     <div className="flex items-center gap-2 md:gap-3">
                       <div className="w-7 h-7 md:w-8 md:h-8 bg-gradient-to-br from-pink-100 to-amber-100 dark:from-pink-900/30 dark:to-amber-900/30 rounded-lg flex items-center justify-center">
-                        <span className="text-sm md:text-base">🍨</span>
+                        <span className="text-sm md:text-base">😋</span>
                       </div>
                       <div>
-                        <p className="text-sm md:text-base font-semibold text-gray-800 dark:text-gray-200 leading-tight">Add something sweet?</p>
-                        <p className="text-[11px] md:text-xs text-gray-500 dark:text-gray-400">Desserts, drinks & bestsellers you may like</p>
+                        <p className="text-sm md:text-base font-semibold text-gray-800 dark:text-gray-200 leading-tight">Complete your meal</p>
+                        <p className="text-[11px] md:text-xs text-gray-500 dark:text-gray-400">Desserts, drinks, starters & more you may like</p>
                       </div>
                     </div>
                   </div>
+                  {/* Category chips */}
+                  {menuSuggestions.length > 0 && (() => {
+                    const tags = ["All", ...["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"].filter((t) => menuSuggestions.some((s) => s._tag === t))]
+                    if (tags.length <= 2) return null
+                    return (
+                      <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-4 md:-mx-6 px-4 md:px-6 mb-3">
+                        {tags.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setSuggestionFilter(t)}
+                            className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${suggestionFilter === t
+                              ? "bg-[#5C381E] border-[#5C381E] text-white"
+                              : "bg-white dark:bg-transparent border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}
+                          >
+                            {t === "All" ? "All" : `${t}s`}
+                          </button>
+                        ))}
+                      </div>
+                    )
+                  })()}
                   <div className="flex gap-3 md:gap-4 overflow-x-auto pb-2 -mx-4 md:-mx-6 px-4 md:px-6 scrollbar-hide snap-x">
                     {loadingMenuSuggestions && menuSuggestions.length === 0
                       ? [1, 2, 3].map((i) => (
@@ -2922,7 +2971,7 @@ export default function Cart() {
                           <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded mt-1 w-2/3" />
                         </div>
                       ))
-                      : menuSuggestions.map((it) => {
+                      : menuSuggestions.filter((it) => suggestionFilter === "All" || it._tag === suggestionFilter).map((it) => {
                         const img = pickImage(it)
                         const isVegItem = String(it.foodType || "").toLowerCase() === "veg"
                         return (
@@ -2945,9 +2994,9 @@ export default function Cart() {
                                   <Utensils className="w-7 h-7" />
                                 </div>
                               )}
-                              {it._tag && (
+                              {(it._tag !== "More" || it._bestseller) && (
                                 <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-semibold uppercase tracking-wide">
-                                  {it._tag}
+                                  {it._tag !== "More" ? it._tag : "★ Bestseller"}
                                 </span>
                               )}
                               <div className="absolute top-1.5 left-1.5 w-3.5 h-3.5 bg-white border flex items-center justify-center rounded-[3px]" style={{ borderColor: isVegItem ? "#16a34a" : "#5C381E" }}>

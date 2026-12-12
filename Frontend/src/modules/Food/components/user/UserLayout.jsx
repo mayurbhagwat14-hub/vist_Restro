@@ -218,8 +218,24 @@ export default function UserLayout() {
     /\/restaurant\/[^/]+/.test(location.pathname) ||
     /\/restaurants\/[^/]+/.test(normalizedPath)
 
-  // Bottom navigation remains visible across browsing & account pages, but hidden on cart and restaurant details/menu
+  // Bottom navigation shows ONLY on the main tab pages (Home, Menu/Categories, Orders list,
+  // Profile). Every inner page (order details, profile sub-pages, wallet, notifications,
+  // restaurant, cart, checkout, auth...) hides it and relies on its own back button.
+  const BOTTOM_NAV_PAGES = new Set([
+    "/",
+    "/user",
+    "/user/categories",
+    "/user/orders",
+    "/user/profile",
+    "/user/under-250",
+    "/user/under-250/categories",
+    "/user/accessories",
+    "/user/accessories/categories",
+    "/user/services",
+    "/user/services/categories",
+  ])
   const showBottomNav =
+    BOTTOM_NAV_PAGES.has(normalizedPath) &&
     !isAuthPage &&
     !isCartPage &&
     !isCheckoutOrAddressPage &&
