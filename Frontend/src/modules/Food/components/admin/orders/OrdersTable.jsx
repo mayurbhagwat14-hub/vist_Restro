@@ -64,6 +64,14 @@ const isRefundEligible = (order) => {
   return isCancelled && (isOnlinePayment || isWalletPayment)
 }
 
+// Older orders had admin status messages written into the customer delivery note.
+// Hide those so only real customer instructions are shown.
+const SYSTEM_NOTE_RE = /^(status updated( to [\w\s-]+)? by (admin|restaurant)|order (accepted|rejected|cancelled) by (admin|restaurant))\.?$/i
+const cleanNote = (value) => {
+  const text = String(value || "").trim()
+  return text && !SYSTEM_NOTE_RE.test(text) ? text : ""
+}
+
 export default function OrdersTable({
   orders,
   visibleColumns,
@@ -223,6 +231,13 @@ export default function OrdersTable({
                       : null
               const refundEligible = isRefundEligible(order)
               const isWalletRefund = order.paymentType === "Wallet" || order.payment?.method === "wallet"
+              const kitchenNote = cleanNote(order.restaurantNote)
+              const deliveryNote = cleanNote(order.note)
+              // A rider is considered assigned once the request is sent/accepted
+              const hasRider = Boolean(order.deliveryPartnerName || order.dispatch?.deliveryPartnerId)
+              const needsRider = canAssignRider(order) && !hasRider &&
+                ["processing", "preparing", "ready_for_pickup", "ready"].includes(statusLower)
+              const isReadyStep = nextStep?.status === "delivered"
 
               return (
                 <tr key={order.orderId} className={`align-top transition-colors hover:bg-slate-50 ${statusLower === "pending" ? "bg-amber-50/40" : ""}`}>
@@ -291,13 +306,13 @@ export default function OrdersTable({
                       <span className="text-sm text-slate-400 italic">No items found</span>
                     )}
 
-                    {(order.restaurantNote || order.note) && (
+                    {(kitchenNote || deliveryNote) && (
                       <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 space-y-0.5">
-                        {order.restaurantNote && (
-                          <p className="text-xs text-amber-900 break-words"><span className="font-bold">🍳 Kitchen:</span> {order.restaurantNote}</p>
+                        {kitchenNote && (
+                          <p className="text-xs text-amber-900 break-words"><span className="font-bold">🍳 Kitchen:</span> {kitchenNote}</p>
                         )}
-                        {order.note && (
-                          <p className="text-xs text-amber-900 break-words"><span className="font-bold">🛵 Delivery:</span> {order.note}</p>
+                        {deliveryNote && (
+                          <p className="text-xs text-amber-900 break-words"><span className="font-bold">🛵 Delivery:</span> {deliveryNote}</p>
                         )}
                       </div>
                     )}
@@ -356,11 +371,24 @@ export default function OrdersTable({
                         </div>
                       )}
 
+                      {needsRider && (
+                        <button
+                          onClick={() => onAssignDeliveryPartner(order)}
+                          className="w-full px-2 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center justify-center gap-1"
+                          title="Assign a delivery partner"
+                        >
+                          <Truck className="w-3.5 h-3.5" />Assign Delivery
+                        </button>
+                      )}
+
                       {nextStep && onUpdateStatus && (
                         <button
                           onClick={() => onUpdateStatus(order, nextStep.status)}
                           disabled={isLoading}
-                          className={`w-full px-2 py-1.5 rounded-md text-white text-xs font-semibold flex items-center justify-center gap-1 disabled:opacity-50 ${nextStep.cls}`}
+                          title={isReadyStep && needsRider ? "No rider assigned yet - use only if delivered without a rider" : undefined}
+                          className={isReadyStep && needsRider
+                            ? "w-full px-2 py-1 rounded-md border border-slate-300 text-slate-500 hover:bg-slate-50 text-[11px] font-medium flex items-center justify-center gap-1 disabled:opacity-50"
+                            : `w-full px-2 py-1.5 rounded-md text-white text-xs font-semibold flex items-center justify-center gap-1 disabled:opacity-50 ${nextStep.cls}`}
                         >
                           {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><nextStep.Icon className="w-3.5 h-3.5" />{nextStep.label}</>}
                         </button>
@@ -489,13 +517,13 @@ export default function OrdersTable({
 
               </div>
 
-              {(order.restaurantNote || order.note) && (
+              {(cleanNote(order.restaurantNote) || cleanNote(order.note)) && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 space-y-0.5">
-                  {order.restaurantNote && (
-                    <p className="text-xs text-amber-900 break-words"><span className="font-bold">🍳 Kitchen:</span> {order.restaurantNote}</p>
+                  {cleanNote(order.restaurantNote) && (
+                    <p className="text-xs text-amber-900 break-words"><span className="font-bold">🍳 Kitchen:</span> {cleanNote(order.restaurantNote)}</p>
                   )}
-                  {order.note && (
-                    <p className="text-xs text-amber-900 break-words"><span className="font-bold">🛵 Delivery:</span> {order.note}</p>
+                  {cleanNote(order.note) && (
+                    <p className="text-xs text-amber-900 break-words"><span className="font-bold">🛵 Delivery:</span> {cleanNote(order.note)}</p>
                   )}
                 </div>
               )}
@@ -642,6 +670,17 @@ export default function OrdersTable({
                         <span>Mark Ready for Pickup</span>
                       </>
                     )}
+                  </button>
+                )}
+
+                {canAssignRider(order) && !order.deliveryPartnerName && !order.dispatch?.deliveryPartnerId &&
+                  ["processing", "preparing", "ready_for_pickup", "ready"].includes(orderStatusLower) && (
+                  <button
+                    onClick={() => onAssignDeliveryPartner(order)}
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all"
+                  >
+                    <Truck className="w-4 h-4" />
+                    <span>Assign Delivery</span>
                   </button>
                 )}
 

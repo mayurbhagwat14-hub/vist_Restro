@@ -1815,9 +1815,8 @@ export async function updateOrderStatusRestaurant(
   }
 
   order.orderStatus = orderStatus;
-  if (note && String(note).trim()) {
-    order.note = String(note).trim();
-  }
+  // Do not write the status note into order.note: that field holds the customer's delivery
+  // instructions. The status note is kept in statusHistory (pushStatusHistory below).
 
   const normalizedPaymentMethod = String(order.payment?.method || "cash").toLowerCase();
   const prevPaymentStatus = String(order.payment?.status || "cod_pending").toLowerCase();
@@ -2748,9 +2747,8 @@ export async function updateOrderStatusAdmin(orderId, orderStatus, note = "", ad
     );
   }
   order.orderStatus = orderStatus;
-  if (note && String(note).trim()) {
-    order.note = String(note).trim();
-  }
+  // Do not write the status note into order.note: that field holds the customer's delivery
+  // instructions. The status note is kept in statusHistory (pushStatusHistory below).
 
   const normalizedPaymentMethod = String(order.payment?.method || "cash").toLowerCase();
   const prevPaymentStatus = String(order.payment?.status || "cod_pending").toLowerCase();
