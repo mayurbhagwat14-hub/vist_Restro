@@ -4208,6 +4208,11 @@ function RestaurantDetailsContent() {
           document.body
         )}
 
+      {/* Bottom spacer so the floating "View cart" pill never covers the last menu items */}
+      {cart.length > 0 && (
+        <div aria-hidden="true" className="flex-shrink-0" style={{ height: "calc(7rem + env(safe-area-inset-bottom, 0px))" }} />
+      )}
+
       {/* Add to Cart Animation Component - Rendered via Portal to prevent transform interference */}
       {typeof window !== "undefined" &&
         createPortal(
