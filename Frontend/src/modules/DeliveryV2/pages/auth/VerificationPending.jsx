@@ -149,7 +149,7 @@ export default function VerificationPending() {
 
   return (
     <div
-      className={`min-h-[100dvh] w-full overflow-y-auto overscroll-contain flex justify-center pb-[max(1.5rem,env(safe-area-inset-bottom))] font-['Outfit'] transition-all duration-300 ${
+      className={`min-h-[100dvh] w-full overflow-y-auto overscroll-contain flex justify-center pb-[max(1.5rem,var(--app-safe-bottom))] font-['Outfit'] transition-all duration-300 ${
         isRejected
           ? "bg-[#F6EBD7]"
           : "bg-[#F6EBD7]"

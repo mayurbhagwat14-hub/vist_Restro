@@ -17,6 +17,10 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   --radius: 0.625rem;
+  /* Bottom inset for fixed bars. Defaults to the standard safe area; overridden at runtime
+     (src/shared/utils/safeArea.js) inside the Android app WebView, which draws behind the
+     system navigation bar but reports an inset of 0. */
+  --app-safe-bottom: env(safe-area-inset-bottom, 0px);
   --background: #FAF5ED;
   --foreground: #2C1810;
   --card: #FFFDF9;

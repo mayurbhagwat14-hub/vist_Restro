@@ -118,7 +118,7 @@ export default function BottomNavigation() {
       aria-label="Mobile Navigation"
       className={`md:hidden fixed bottom-0 left-0 right-0 z-50 w-full bg-[#FFFDF9] dark:bg-[#181310] border-t-2 border-[#E8DEC8] dark:border-neutral-800 shadow-[0_-5px_22px_rgba(44,24,16,0.12)] dark:shadow-[0_-5px_25px_rgba(0,0,0,0.6)] hide-on-keyboard ${isKeyboardVisible ? 'hidden' : ''}`}
     >
-      <div className="flex items-center justify-around max-w-lg mx-auto px-2 pt-2 pb-[max(0.6rem,calc(env(safe-area-inset-bottom)+0.35rem))]">
+      <div className="flex items-center justify-around max-w-lg mx-auto px-2 pt-2 pb-[max(0.6rem,calc(var(--app-safe-bottom)+0.35rem))]">
 
         {/* Home Tab */}
         <Link
