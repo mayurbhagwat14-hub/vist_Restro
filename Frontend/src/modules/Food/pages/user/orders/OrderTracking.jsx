@@ -1573,6 +1573,7 @@ export default function OrderTracking() {
               customerCoords={order?.address?.coordinates}
               riderPosition={pick}
               heading={pick?.heading || 0}
+              towardsCustomer={["on_way", "at_drop"].includes(mapOrderToTrackingUiStatus(order))}
             />
           )
         })()}
