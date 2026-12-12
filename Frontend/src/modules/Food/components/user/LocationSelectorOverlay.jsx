@@ -48,8 +48,15 @@ const getAddressIcon = (address) => {
 
 export default function LocationSelectorOverlay({ isOpen, onClose }) {
   const { location, loading, requestLocation } = useGeoLocation()
-  const { addresses = [], addAddress, updateAddress, setDefaultAddress, userProfile } = useProfile()
+  const { addresses = [], addAddress, updateAddress, deleteAddress, setDefaultAddress, userProfile } = useProfile()
   const [showAddressForm, setShowAddressForm] = useState(false)
+  // Address being edited (null = adding a new one)
+  const [editingAddress, setEditingAddress] = useState(null)
+  const editingAddressRef = useRef(null)
+  const [deletingAddressId, setDeletingAddressId] = useState(null)
+  const locationRef = useRef(null)
+  const userMovedMapRef = useRef(false)
+  const handleMapMoveEndRef = useRef(null)
   const [mapPosition, setMapPosition] = useState([20.5937, 78.9629]) // India center — no location assumed
   const [addressFormData, setAddressFormData] = useState({
     street: "",
@@ -460,10 +467,18 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
 
         if (!isMounted || !mapContainerRef.current) return
 
-        // Initial location — use actual GPS/saved location if available, otherwise India center
-        const initialLocation = location?.latitude && location?.longitude
-          ? { lat: location.latitude, lng: location.longitude }
-          : { lat: 20.5937, lng: 78.9629 }
+        // Initial location — editing address coords > GPS/saved location > India center.
+        // Read from refs so GPS updates never re-create the map (that caused the map to jump back).
+        const editCoords = editingAddressRef.current?.location?.coordinates
+        const liveLoc = locationRef.current
+        const initialLocation =
+          Array.isArray(editCoords) && Number.isFinite(Number(editCoords[1])) && Number.isFinite(Number(editCoords[0])) && Number(editCoords[1]) !== 0
+            ? { lat: Number(editCoords[1]), lng: Number(editCoords[0]) }
+            : liveLoc?.latitude && liveLoc?.longitude
+              ? { lat: liveLoc.latitude, lng: liveLoc.longitude }
+              : { lat: 20.5937, lng: 78.9629 }
+        userMovedMapRef.current = Boolean(editingAddressRef.current)
+        setMapPosition([initialLocation.lat, initialLocation.lng])
 
         // Wait a tiny bit for DOM layout to settle, specifically for absolute/inset layout
         await new Promise(resolve => setTimeout(resolve, 50))
@@ -478,20 +493,41 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
           mapTypeControl: false,
           streetViewControl: false,
           fullscreenControl: false,
-          draggable: !lockMapToAutocomplete,
+          draggable: true,
           clickableIcons: false,
-          gestureHandling: lockMapToAutocomplete ? "none" : "auto"
+          // "greedy" = one-finger drag pans the map instead of scrolling the page
+          gestureHandling: "greedy"
         })
 
         googleMapRef.current = map
 
-        // Robust resize trigger to fix the squashed map bug
+        // Robust resize trigger to fix the squashed map bug (keeps the CURRENT center,
+        // so a user who already dragged the map is not snapped back)
         const forceResize = () => {
           if (googleMapRef.current && window.google && window.google.maps) {
+            const center = googleMapRef.current.getCenter()
             window.google.maps.event.trigger(googleMapRef.current, 'resize')
-            googleMapRef.current.setCenter(initialLocation)
+            if (center) googleMapRef.current.setCenter(center)
           }
         }
+
+        // Drag map to choose location: pin follows map center
+        map.addListener("dragstart", () => {
+          userMovedMapRef.current = true
+        })
+        map.addListener("drag", () => {
+          const c = map.getCenter()
+          if (c && greenMarkerRef.current) greenMarkerRef.current.setPosition(c)
+        })
+        map.addListener("dragend", () => {
+          const c = map.getCenter()
+          if (!c) return
+          const lat = c.lat()
+          const lng = c.lng()
+          if (greenMarkerRef.current) greenMarkerRef.current.setPosition({ lat, lng })
+          setMapPosition([lat, lng])
+          handleMapMoveEndRef.current?.(lat, lng)
+        })
         
         setTimeout(forceResize, 50)
         setTimeout(forceResize, 300)
@@ -715,7 +751,24 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         }
       }
     }
-  }, [showAddressForm, GOOGLE_MAPS_API_KEY, location?.latitude, location?.longitude])
+  }, [showAddressForm, GOOGLE_MAPS_API_KEY])
+
+  // Keep latest live location in a ref (map init reads it without re-creating the map)
+  useEffect(() => {
+    locationRef.current = location
+  }, [location])
+
+  // If GPS resolves after the map opened and the user hasn't moved the map yet, center once.
+  useEffect(() => {
+    if (!showAddressForm || userMovedMapRef.current) return
+    const lat = location?.latitude
+    const lng = location?.longitude
+    if (!lat || !lng || !googleMapRef.current) return
+    userMovedMapRef.current = true
+    googleMapRef.current.panTo({ lat, lng })
+    greenMarkerRef.current?.setPosition({ lat, lng })
+    setMapPosition([lat, lng])
+  }, [showAddressForm, location?.latitude, location?.longitude])
 
   useEffect(() => {
     const handleEscape = (e) => {
@@ -990,6 +1043,8 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   }
 
   const handleAddAddress = () => {
+    editingAddressRef.current = null
+    setEditingAddress(null)
     setShowAddressForm(true)
     // Initialize form with current location data
     if (location?.latitude && location?.longitude) {
@@ -1707,6 +1762,9 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     }, MAP_MOVE_DEBOUNCE_MS)
   }
 
+  // Map listeners are bound once at init; route them to the latest handler
+  handleMapMoveEndRef.current = handleMapMoveEnd
+
   const handleUseCurrentLocationForAddress = async () => {
     try {
       if (!navigator.geolocation) {
@@ -1971,11 +2029,28 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       }
 
       // Check if an address with the same label already exists
-      const existingAddressWithSameLabel = addresses.find(addr => addr.label === normalizedLabel)
+      const editingId = getAddressId(editingAddress)
+      const existingAddressWithSameLabel = addresses.find(
+        addr => addr.label === normalizedLabel && String(getAddressId(addr)) !== String(editingId || "")
+      )
       const existingAddressId = existingAddressWithSameLabel?.id || existingAddressWithSameLabel?._id
 
       let savedAddress = null
-      if (existingAddressWithSameLabel && existingAddressId) {
+      if (editingId) {
+        // Editing: label changed to one that's already used -> replace that one (one per label)
+        if (existingAddressId) {
+          const ok = window.confirm(`You already have a "${normalizedLabel}" address. Replace it with this one?`)
+          if (!ok) {
+            setLoadingAddress(false)
+            return
+          }
+        }
+        savedAddress = await updateAddress(editingId, addressToSave)
+        if (existingAddressId) {
+          try { await deleteAddress(existingAddressId) } catch {}
+        }
+        toast.success("Address updated!")
+      } else if (existingAddressWithSameLabel && existingAddressId) {
         // Update existing address instead of creating a new one
         debugLog("?? Updating existing address with label:", normalizedLabel)
         savedAddress = await updateAddress(existingAddressId, addressToSave)
@@ -1987,14 +2062,29 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         toast.success(`Address saved as ${normalizedLabel}!`)
       }
 
-      const savedAddressId = getAddressId(savedAddress) || existingAddressId
+      const savedAddressId = getAddressId(savedAddress) || editingId || existingAddressId
       if (savedAddressId) {
-        setDefaultAddress(savedAddressId)
+        await setDefaultAddress(savedAddressId)
         try {
           localStorage.setItem("deliveryAddressMode", "saved")
+          // Keep header / checkout location in sync with the saved address
+          localStorage.setItem("userLocation", JSON.stringify({
+            label: normalizedLabel,
+            city: trimmedCity,
+            state: trimmedState,
+            address: `${trimmedStreet}, ${trimmedCity}`,
+            area: addressToSave.additionalDetails || "",
+            zipCode: addressToSave.zipCode,
+            latitude: addressToSave.latitude,
+            longitude: addressToSave.longitude,
+            formattedAddress: [addressToSave.additionalDetails, trimmedStreet, trimmedCity, trimmedState].filter(Boolean).join(", "),
+          }))
+          window.dispatchEvent(new Event("deliveryAddressModeChanged"))
         } catch {}
       }
       window.dispatchEvent(new Event("locationUpdated"));
+      editingAddressRef.current = null
+      setEditingAddress(null)
 
       // Reset form
       setAddressFormData({
@@ -2035,6 +2125,8 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   }
 
   const handleCancelAddressForm = () => {
+    editingAddressRef.current = null
+    setEditingAddress(null)
     setShowAddressForm(false)
     setAddressAutocompleteValue("")
     setKeywordAddressSuggestions([])
@@ -2163,9 +2255,50 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     return distance < 1000 ? `${Math.round(distance)} m` : `${(distance / 1000).toFixed(2)} km`
   }
 
-  const handleEditAddress = (addressId) => {
-    // Edit address functionality removed - user can delete and add new address instead
-    toast.info("To edit address, please delete and add a new one")
+  const handleEditAddress = (address) => {
+    if (!address) return
+    const coords = address.location?.coordinates || []
+    editingAddressRef.current = address
+    setEditingAddress(address)
+    if (Number.isFinite(Number(coords[1])) && Number.isFinite(Number(coords[0]))) {
+      setMapPosition([Number(coords[1]), Number(coords[0])])
+    }
+    setAddressFormData({
+      street: address.street || "",
+      city: address.city || "",
+      state: address.state || "",
+      zipCode: address.zipCode || "",
+      additionalDetails: address.additionalDetails || "",
+      label: address.label === "Office" ? "Work" : (address.label || "Home"),
+      phone: address.phone || userProfile?.phone || "",
+    })
+    setCurrentAddress([address.additionalDetails, address.street, address.city, address.state].filter(Boolean).join(", "))
+    setAddressAutocompleteValue("")
+    setKeywordAddressSuggestions([])
+    setShowAddressForm(true)
+  }
+
+  const handleDeleteAddress = async (address) => {
+    const id = getAddressId(address)
+    if (!id) return
+    const ok = window.confirm(`Delete your "${address.label || "saved"}" address?`)
+    if (!ok) return
+    setDeletingAddressId(id)
+    try {
+      const wasDefault = Boolean(address.isDefault)
+      await deleteAddress(id)
+      if (wasDefault) {
+        const remaining = addresses.filter((a) => String(getAddressId(a)) !== String(id))
+        const next = remaining[remaining.length - 1]
+        if (next && getAddressId(next)) await setDefaultAddress(getAddressId(next))
+      }
+      window.dispatchEvent(new Event("locationUpdated"))
+      toast.success("Address deleted")
+    } catch (error) {
+      toast.error(error?.response?.data?.message || "Failed to delete address")
+    } finally {
+      setDeletingAddressId(null)
+    }
   }
 
   if (!isOpen) return null
@@ -2186,7 +2319,9 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
             >
               <ChevronLeft className="h-6 w-6 text-gray-700 dark:text-gray-300" />
             </Button>
-            <h1 className="text-lg font-bold text-gray-900 dark:text-white">Select delivery location</h1>
+            <h1 className="text-lg font-bold text-gray-900 dark:text-white">
+              {editingAddress ? `Edit ${editingAddress.label || ""} address` : "Select delivery location"}
+            </h1>
           </div>
         </div>
 
@@ -2197,9 +2332,18 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
             <div
               ref={mapContainerRef}
               className="w-full h-full"
-              style={{ width: '100%', height: '100%' }}
+              style={{ width: '100%', height: '100%', touchAction: 'none' }}
             />
           </div>
+
+          {/* Drag hint */}
+          {!mapLoading && GOOGLE_MAPS_API_KEY && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+              <span className="px-3 py-1.5 rounded-full bg-black/70 text-white text-xs font-medium shadow">
+                Move the map to adjust the pin
+              </span>
+            </div>
+          )}
 
           {/* Loading State */}
           {mapLoading && (
@@ -2411,6 +2555,17 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                   </Button>
                 ))}
               </div>
+              {(() => {
+                const wanted = addressFormData.label === "Work" ? "Office" : addressFormData.label
+                const clash = addresses.find(
+                  (a) => a.label === wanted && String(getAddressId(a)) !== String(getAddressId(editingAddress) || "")
+                )
+                return clash ? (
+                  <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                    You already have a {addressFormData.label} address ({[clash.street, clash.city].filter(Boolean).join(", ")}). Saving will replace it.
+                  </p>
+                ) : null
+              })()}
             </div>
 
             {/* Manual address fields (auto-filled from Google Maps, editable by user) */}
@@ -2467,7 +2622,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
               style={{ backgroundColor: '#16a34a', color: 'white' }}
               disabled={loadingAddress}
             >
-              {loadingAddress ? "Loading..." : "Save address"}
+              {loadingAddress ? "Saving..." : editingAddress ? "Update address" : "Save address"}
             </Button>
           </form>
         </div>
@@ -2564,27 +2719,33 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                   })
                   .map((address, index) => {
                     const IconComponent = getAddressIcon(address)
+                    const addrId = getAddressId(address)
+                    const isSelected = Boolean(address.isDefault)
                     return (
                       <div
-                        key={address.id}
+                        key={addrId || index}
                         className="px-4 sm:px-6 lg:px-8"
                         style={{ animation: `slideUp 0.3s ease-out ${0.25 + index * 0.05}s both` }}
                       >
                         <div
                           className={`py-4 ${index !== 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''}`}
                         >
+                          <div className={`rounded-xl border p-3 transition-colors ${isSelected ? 'border-green-500 bg-green-50/60 dark:bg-green-900/10' : 'border-gray-100 dark:border-gray-800'}`}>
                           <button
                             onClick={() => handleSelectSavedAddress(address)}
-                            className="w-full flex items-start gap-4 text-left hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg transition-colors p-2 -m-2"
+                            className="w-full flex items-start gap-4 text-left rounded-lg transition-colors"
                           >
                             <div className="flex flex-col items-center">
-                              <div className="h-10 w-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-                                <IconComponent className="h-5 w-5 text-gray-600 dark:text-gray-400" />
+                              <div className={`h-10 w-10 rounded-full flex items-center justify-center ${isSelected ? 'bg-green-100 dark:bg-green-900/30' : 'bg-gray-100 dark:bg-gray-800'}`}>
+                                <IconComponent className={`h-5 w-5 ${isSelected ? 'text-green-700 dark:text-green-400' : 'text-gray-600 dark:text-gray-400'}`} />
                               </div>
                             </div>
                             <div className="flex-1 min-w-0">
-                              <p className="font-semibold text-gray-900 dark:text-white">
+                              <p className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
                                 {address.label || address.additionalDetails || "Home"}
+                                {isSelected && (
+                                  <span className="px-2 py-0.5 rounded-full bg-green-600 text-white text-[10px] font-bold uppercase tracking-wide">Selected</span>
+                                )}
                               </p>
                               <p className="text-sm text-gray-500 dark:text-gray-400">
                                 {[
@@ -2600,6 +2761,34 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                               </p>
                             </div>
                           </button>
+                          {/* Actions */}
+                          <div className="flex items-center gap-2 mt-3 pl-14">
+                            {!isSelected && (
+                              <button
+                                type="button"
+                                onClick={() => handleSelectSavedAddress(address)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-600 text-white hover:bg-green-700 transition-colors"
+                              >
+                                Deliver here
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleEditAddress(address)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAddress(address)}
+                              disabled={deletingAddressId === addrId}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-50"
+                            >
+                              {deletingAddressId === addrId ? "Deleting..." : "Delete"}
+                            </button>
+                          </div>
+                          </div>
                         </div>
                       </div>
                     )

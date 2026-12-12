@@ -51,8 +51,11 @@ export default function AddressSelectorPage() {
   const routerLocation = useLocation()
   const goBack = useAppBackNavigation()
   const { location, loading, requestLocation } = useGeoLocation()
-  const { addresses = [], addAddress, updateAddress, setDefaultAddress, userProfile } = useProfile()
+  const { addresses = [], addAddress, updateAddress, deleteAddress, setDefaultAddress, userProfile } = useProfile()
   const [showAddressForm, setShowAddressForm] = useState(false)
+  const [editingAddress, setEditingAddress] = useState(null)
+  const [deletingAddressId, setDeletingAddressId] = useState(null)
+  const skipNextGeocodeRef = useRef(false)
   const [mapPosition, setMapPosition] = useState([
     Number.isFinite(location?.latitude) ? location.latitude : 20.5937,
     Number.isFinite(location?.longitude) ? location.longitude : 78.9629,
@@ -305,10 +308,11 @@ export default function AddressSelectorPage() {
 
   // Keep map anchored to resolved live location when available (avoids default-city bias on first open).
   useEffect(() => {
+    if (showAddressForm) return // never yank the map while the user is choosing a spot
     if (Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude)) {
       setMapPosition([location.latitude, location.longitude])
     }
-  }, [location?.latitude, location?.longitude])
+  }, [location?.latitude, location?.longitude, showAddressForm])
 
   // Map Initialization logic
   useEffect(() => {
@@ -344,7 +348,11 @@ export default function AddressSelectorPage() {
           const lat = center.lat()
           const lng = center.lng()
           setMapPosition([lat, lng])
-          handleMapMoveEnd(lat, lng)
+          if (skipNextGeocodeRef.current) {
+            skipNextGeocodeRef.current = false
+            return
+          }
+          handleMapMoveEndRef.current?.(lat, lng)
         })
 
         setMapLoading(false)
@@ -468,10 +476,55 @@ export default function AddressSelectorPage() {
       navigate("/food/user/auth/login", { state: { from: routerLocation.pathname } })
       return
     }
+    setEditingAddress(null)
+    setAddressFormData({ street: "", city: "", state: "", zipCode: "", additionalDetails: "", label: "Home", phone: "" })
     setShowAddressForm(true)
   }
 
+  const handleEditAddressClick = (addr) => {
+    const coords = addr?.location?.coordinates || []
+    const lat = Number(coords[1] ?? addr?.latitude)
+    const lng = Number(coords[0] ?? addr?.longitude)
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0) {
+      setMapPosition([lat, lng])
+      // Don't overwrite the saved street/city with reverse-geocode on first map idle
+      skipNextGeocodeRef.current = true
+    }
+    setAddressFormData({
+      street: addr.street || "",
+      city: addr.city || "",
+      state: addr.state || "",
+      zipCode: addr.zipCode || "",
+      additionalDetails: addr.additionalDetails || "",
+      label: addr.label === "Office" ? "Work" : (addr.label || "Home"),
+      phone: addr.phone || "",
+    })
+    setCurrentAddress([addr.additionalDetails, addr.street, addr.city, addr.state].filter(Boolean).join(", "))
+    setEditingAddress(addr)
+    setShowAddressForm(true)
+  }
+
+  const handleDeleteAddressClick = async (addr) => {
+    const id = getAddressId(addr)
+    if (!id || !window.confirm(`Delete your "${addr.label || "saved"}" address?`)) return
+    setDeletingAddressId(id)
+    try {
+      await deleteAddress(id)
+      if (addr.isDefault) {
+        const remaining = addresses.filter((a) => String(getAddressId(a)) !== String(id))
+        const next = remaining[remaining.length - 1]
+        if (next && getAddressId(next)) await setDefaultAddress(getAddressId(next))
+      }
+      toast.success("Address deleted")
+    } catch (error) {
+      toast.error(error?.response?.data?.message || "Failed to delete address")
+    } finally {
+      setDeletingAddressId(null)
+    }
+  }
+
   const handleCancelAddressForm = () => {
+    setEditingAddress(null)
     setShowAddressForm(false)
   }
 
@@ -559,6 +612,9 @@ export default function AddressSelectorPage() {
       debugError("Reverse geocode error:", e)
     }
   }
+
+  const handleMapMoveEndRef = useRef(null)
+  handleMapMoveEndRef.current = handleMapMoveEnd
 
   const selectGooglePlace = async (suggestion) => {
     if (!suggestion?.placeId) return
@@ -697,15 +753,19 @@ export default function AddressSelectorPage() {
         latitude: mapPosition[0],
         longitude: mapPosition[1]
       }
-      const created = await addAddress(payload)
+      const editingId = getAddressId(editingAddress)
+      const created = editingId
+        ? await updateAddress(editingId, payload)
+        : await addAddress(payload)
       if (created) {
-        const id = getAddressId(created)
+        const id = getAddressId(created) || editingId
         if (id) await setDefaultAddress(id)
+        setEditingAddress(null)
         try {
           localStorage.setItem("deliveryAddressMode", "saved")
           window.dispatchEvent(new Event("deliveryAddressModeChanged"))
         } catch {}
-        toast.success("Address saved")
+        toast.success(editingId ? "Address updated" : "Address saved")
         handleBack()
       }
     } catch (error) {
@@ -749,7 +809,8 @@ export default function AddressSelectorPage() {
   }, [showAddressForm])
 
   if (showAddressForm) {
-    const mapHeight = baseMapHeight 
+    // Shrink map while keyboard is open so the form fields stay visible
+    const mapHeight = keyboardInset > 0 ? 160 : baseMapHeight
     return (
       <AnimatedPage
         className="fixed inset-0 z-50 bg-white dark:bg-[#0a0a0a] flex flex-col h-[100dvh] overflow-hidden"
@@ -758,7 +819,104 @@ export default function AddressSelectorPage() {
           <Button variant="ghost" size="icon" onClick={handleCancelAddressForm} className="rounded-full">
             <ChevronLeft className="h-6 w-6" />
           </Button>
-          <h1 className="text-lg font-bold">Add delivery location</h1>
+          <h1 className="text-lg font-bold">{editingAddress ? "Edit delivery location" : "Add delivery location"}</h1>
+        </div>
+
+        {/* Map Section - no parallax: translating the map while scrolling made it slide down */}
+        <div
+          className="flex-shrink-0 relative"
+          style={{
+            height: `${mapHeight}px`,
+            zIndex: googlePlacesSuggestions.length > 0 || keywordAddressSuggestions.length > 0 ? 30 : 0,
+          }}
+        >
+          <div className="absolute top-4 left-4 right-4 z-20">
+            <div className="relative group shadow-2xl">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <Search className="h-5 w-5 text-gray-400" />
+              </div>
+              <Input
+                value={addressAutocompleteValue}
+                onChange={(e) => setAddressAutocompleteValue(e.target.value)}
+                placeholder="Search area, street, landmark..."
+                className="pl-10 h-12 bg-white/95 dark:bg-[#1a1a1a]/95 backdrop-blur-md border-none rounded-xl shadow-lg focus:ring-2 focus:ring-[#5C381E] transition-all"
+              />
+              {isKeywordSearching && (
+                <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                   <div className="animate-spin rounded-full h-4 w-4 border-2 border-[#5C381E] border-t-transparent" />
+                </div>
+              )}
+
+              {googlePlacesSuggestions.length > 0 && (
+                <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-[#1a1a1a] rounded-xl shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden z-30 animate-in fade-in slide-in-from-top-2 duration-200">
+                  <p className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 bg-gray-50 dark:bg-gray-800/50">Google Suggestions</p>
+                  {googlePlacesSuggestions.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => void selectGooglePlace(s)}
+                      className="w-full px-4 py-3 flex items-start gap-3 hover:bg-orange-50 dark:hover:bg-orange-900/10 transition-colors text-left border-b border-gray-50 dark:border-gray-800 last:border-none"
+                    >
+                      <MapPin className="h-4 w-4 text-gray-400 mt-1 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{s.mainText}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{s.secondaryText}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {keywordAddressSuggestions.length > 0 && (
+                <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-[#1a1a1a] rounded-xl shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden z-30 animate-in fade-in slide-in-from-top-2 duration-200">
+                  <p className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 bg-gray-50 dark:bg-gray-800/50">Suggestions</p>
+                  {keywordAddressSuggestions.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => selectFallbackPlace(s)}
+                      className="w-full px-4 py-3 flex items-start gap-3 hover:bg-orange-50 dark:hover:bg-orange-900/10 transition-colors text-left border-b border-gray-50 dark:border-gray-800 last:border-none"
+                    >
+                      <MapPin className="h-4 w-4 text-gray-400 mt-1 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{s.display}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{s.address?.city || s.address?.state}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div ref={mapContainerRef} className="w-full h-full bg-gray-100 dark:bg-gray-800" style={{ touchAction: "none" }} />
+          
+          <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+             <div className="relative mb-8 flex flex-col items-center">
+                <div className="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center p-2 mb-[-6px] shadow-sm animate-bounce-short">
+                   <div className="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center border-2 border-white">
+                      <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                   </div>
+                </div>
+                <div className="w-1.5 h-6 bg-green-600 border-x border-white shadow-xl rounded-b-full shadow-green-900/40" />
+                <div className="w-3 h-1.5 bg-black/20 rounded-full blur-[1px] transform scale-x-150 absolute bottom-[-4px]" />
+             </div>
+          </div>
+
+          {mapLoading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-white/50 backdrop-blur-sm z-10">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#5C381E]" />
+            </div>
+          )}
+          
+          <div className="absolute bottom-10 right-4 z-10">
+            <Button 
+                onClick={handleUseCurrentLocation} 
+                className="bg-white text-black hover:bg-gray-100 shadow-xl border border-gray-200 rounded-full h-12 px-6"
+            >
+              <Navigation className="h-4 w-4 mr-2 text-[#5C381E]" /> Use My Location
+            </Button>
+          </div>
         </div>
 
         <div
@@ -766,108 +924,10 @@ export default function AddressSelectorPage() {
           onScroll={(e) => {
             setFormScrollTop(e.currentTarget.scrollTop)
           }}
-          className="flex-1 min-h-0 overflow-y-auto"
+          className="flex-1 min-h-0 overflow-y-auto relative z-10 overscroll-contain -mt-8"
           style={{ paddingBottom: "16px" }}
         >
-          {/* Map Section - Parallax enabled */}
-          <div
-            className="flex-shrink-0 relative z-0"
-            style={{ 
-              height: `${mapHeight}px`,
-              transform: `translateY(${formScrollTop * 0.4}px)`,
-              opacity: clamp(1 - (formScrollTop / 500), 0.4, 1)
-            }}
-          >
-            <div className="absolute top-4 left-4 right-4 z-20">
-              <div className="relative group shadow-2xl">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Search className="h-5 w-5 text-gray-400" />
-                </div>
-                <Input
-                  value={addressAutocompleteValue}
-                  onChange={(e) => setAddressAutocompleteValue(e.target.value)}
-                  placeholder="Search area, street, landmark..."
-                  className="pl-10 h-12 bg-white/95 dark:bg-[#1a1a1a]/95 backdrop-blur-md border-none rounded-xl shadow-lg focus:ring-2 focus:ring-[#5C381E] transition-all"
-                />
-                {isKeywordSearching && (
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                     <div className="animate-spin rounded-full h-4 w-4 border-2 border-[#5C381E] border-t-transparent" />
-                  </div>
-                )}
-
-                {googlePlacesSuggestions.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-[#1a1a1a] rounded-xl shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden z-30 animate-in fade-in slide-in-from-top-2 duration-200">
-                    <p className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 bg-gray-50 dark:bg-gray-800/50">Google Suggestions</p>
-                    {googlePlacesSuggestions.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => void selectGooglePlace(s)}
-                        className="w-full px-4 py-3 flex items-start gap-3 hover:bg-orange-50 dark:hover:bg-orange-900/10 transition-colors text-left border-b border-gray-50 dark:border-gray-800 last:border-none"
-                      >
-                        <MapPin className="h-4 w-4 text-gray-400 mt-1 flex-shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{s.mainText}</p>
-                          <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{s.secondaryText}</p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {keywordAddressSuggestions.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-[#1a1a1a] rounded-xl shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden z-30 animate-in fade-in slide-in-from-top-2 duration-200">
-                    <p className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 bg-gray-50 dark:bg-gray-800/50">Suggestions</p>
-                    {keywordAddressSuggestions.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => selectFallbackPlace(s)}
-                        className="w-full px-4 py-3 flex items-start gap-3 hover:bg-orange-50 dark:hover:bg-orange-900/10 transition-colors text-left border-b border-gray-50 dark:border-gray-800 last:border-none"
-                      >
-                        <MapPin className="h-4 w-4 text-gray-400 mt-1 flex-shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{s.display}</p>
-                          <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{s.address?.city || s.address?.state}</p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div ref={mapContainerRef} className="w-full h-full bg-gray-100 dark:bg-gray-800" />
-            
-            <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-               <div className="relative mb-8 flex flex-col items-center">
-                  <div className="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center p-2 mb-[-6px] shadow-sm animate-bounce-short">
-                     <div className="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center border-2 border-white">
-                        <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                     </div>
-                  </div>
-                  <div className="w-1.5 h-6 bg-green-600 border-x border-white shadow-xl rounded-b-full shadow-green-900/40" />
-                  <div className="w-3 h-1.5 bg-black/20 rounded-full blur-[1px] transform scale-x-150 absolute bottom-[-4px]" />
-               </div>
-            </div>
-
-            {mapLoading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/50 backdrop-blur-sm z-10">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#5C381E]" />
-              </div>
-            )}
-            
-            <div className="absolute bottom-10 right-4 z-10">
-              <Button 
-                  onClick={handleUseCurrentLocation} 
-                  className="bg-white text-black hover:bg-gray-100 shadow-xl border border-gray-200 rounded-full h-12 px-6"
-              >
-                <Navigation className="h-4 w-4 mr-2 text-[#5C381E]" /> Use My Location
-              </Button>
-            </div>
-          </div>
-
-          <div className="relative bg-white dark:bg-[#0a0a0a] rounded-t-[32px] -mt-8 z-10 p-4 space-y-6 shadow-[0_-12px_24px_-10px_rgba(0,0,0,0.1)]">
+          <div className="relative bg-white dark:bg-[#0a0a0a] rounded-t-[32px] z-10 p-4 space-y-6 shadow-[0_-12px_24px_-10px_rgba(0,0,0,0.1)]">
             <div className="bg-orange-50/50 dark:bg-orange-900/10 border border-orange-100 dark:border-orange-900/20 rounded-xl p-4 flex gap-3">
                <MapPin className="h-5 w-5 text-[#5C381E] mt-0.5" />
                <div className="min-w-0">
@@ -1017,25 +1077,53 @@ export default function AddressSelectorPage() {
             ) : (
               addresses.map((addr, idx) => {
                 const Icon = getAddressIcon(addr)
+                const addrId = getAddressId(addr)
+                const isSelected = Boolean(addr.isDefault)
                 return (
-                  <button
-                    key={getAddressId(addr) || idx}
-                    onClick={() => handleSelectSavedAddress(addr)}
-                    className="w-full flex items-start gap-4 p-4 bg-slate-50 dark:bg-[#1a1a1a] rounded-xl hover:bg-orange-50 dark:hover:bg-orange-900/10 transition-colors text-left group"
+                  <div
+                    key={addrId || idx}
+                    className={`p-4 rounded-xl border transition-colors ${isSelected ? "border-[#5C381E] bg-orange-50/60 dark:bg-orange-900/10" : "border-transparent bg-slate-50 dark:bg-[#1a1a1a]"}`}
                   >
-                    <div className="h-10 w-10 rounded-full bg-white dark:bg-gray-800 flex items-center justify-center shadow-sm">
-                      <Icon className="h-5 w-5 text-gray-600 dark:text-gray-400" />
+                    <button
+                      onClick={() => handleSelectSavedAddress(addr)}
+                      className="w-full flex items-start gap-4 text-left group"
+                    >
+                      <div className="h-10 w-10 rounded-full bg-white dark:bg-gray-800 flex items-center justify-center shadow-sm">
+                        <Icon className="h-5 w-5 text-gray-600 dark:text-gray-400" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-bold text-gray-900 dark:text-white capitalize flex items-center gap-2">
+                          {addr.label || "Address"}
+                          {isSelected && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#5C381E] text-white text-[10px] font-bold uppercase tracking-wide">Selected</span>
+                          )}
+                        </p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mt-0.5">
+                          {[addr.additionalDetails, addr.street, addr.city, addr.state].filter(Boolean).join(", ")}
+                        </p>
+                      </div>
+                      <div className="h-6 w-6 rounded-full border border-gray-200 dark:border-gray-700 mt-2 flex items-center justify-center group-hover:border-[#5C381E]">
+                        <ChevronRight className="h-3 w-3 text-gray-400 group-hover:text-[#5C381E]" />
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-2 mt-3 pl-14">
+                      <button
+                        type="button"
+                        onClick={() => handleEditAddressClick(addr)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-white dark:hover:bg-gray-800"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAddressClick(addr)}
+                        disabled={deletingAddressId === addrId}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 dark:border-red-900/50 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
+                      >
+                        {deletingAddressId === addrId ? "Deleting..." : "Delete"}
+                      </button>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-bold text-gray-900 dark:text-white capitalize">{addr.label || "Address"}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mt-0.5">
-                        {[addr.additionalDetails, addr.street, addr.city, addr.state].filter(Boolean).join(", ")}
-                      </p>
-                    </div>
-                    <div className="h-6 w-6 rounded-full border border-gray-200 dark:border-gray-700 mt-2 flex items-center justify-center group-hover:border-[#5C381E]">
-                       <ChevronRight className="h-3 w-3 text-gray-400 group-hover:text-[#5C381E]" />
-                    </div>
-                  </button>
+                  </div>
                 )
               })
             )}

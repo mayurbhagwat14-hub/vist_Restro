@@ -25,6 +25,8 @@ import useAppBackNavigation from "@food/hooks/useAppBackNavigation"
 import { isModuleAuthenticated } from "@food/utils/auth"
 import { suppressForegroundNotification } from "@food/utils/firebaseMessaging"
 import zoopSound from "@food/assets/audio/zomato_sms.mp3"
+import { normalizeImageUrl } from "@food/utils/common"
+import { buildCartLineId, hasFoodVariants } from "@food/utils/foodVariants"
 const debugLog = (...args) => { }
 const debugWarn = (...args) => { }
 const debugError = (...args) => { }
@@ -330,6 +332,29 @@ export default function Cart() {
     })
   }, [showOrderSuccess])
 
+  // Confetti bursts on order success
+  useEffect(() => {
+    if (!showOrderSuccess) return
+    const colors = ["#5C381E", "#C5A059", "#22c55e", "#f59e0b", "#ec4899", "#3b82f6"]
+    const timers = []
+    const fire = (opts) => confetti({ zIndex: 9999, colors, disableForReducedMotion: true, ...opts })
+    timers.push(setTimeout(() => fire({ particleCount: 90, spread: 80, startVelocity: 45, origin: { y: 0.45 } }), 350))
+    timers.push(setTimeout(() => {
+      fire({ particleCount: 50, angle: 60, spread: 60, origin: { x: 0, y: 0.7 } })
+      fire({ particleCount: 50, angle: 120, spread: 60, origin: { x: 1, y: 0.7 } })
+    }, 750))
+    timers.push(setTimeout(() => fire({ particleCount: 40, spread: 120, scalar: 0.8, origin: { y: 0.3 } }), 1300))
+    return () => timers.forEach(clearTimeout)
+  }, [showOrderSuccess])
+
+  // Step-wise progress while placing order
+  const [placingStep, setPlacingStep] = useState(0)
+  useEffect(() => {
+    if (!showPlacingOrder) { setPlacingStep(0); return }
+    const id = setInterval(() => setPlacingStep((s) => Math.min(s + 1, 3)), 1100)
+    return () => clearInterval(id)
+  }, [showPlacingOrder])
+
   // Restaurant and pricing state
   const [restaurantData, setRestaurantData] = useState(null)
   const [loadingRestaurant, setLoadingRestaurant] = useState(false)
@@ -346,6 +371,12 @@ export default function Cart() {
   const [availableCoupons, setAvailableCoupons] = useState([])
   const [loadingCoupons, setLoadingCoupons] = useState(false)
   const [userOrderCount, setUserOrderCount] = useState(0)
+  const userRemovedCouponRef = useRef(false)
+  const autoTriedCouponsRef = useRef(new Set())
+
+  // Menu-based suggestions (desserts, drinks, recommended) + image lookup for cart items
+  const [menuItems, setMenuItems] = useState([])
+  const [loadingMenuSuggestions, setLoadingMenuSuggestions] = useState(false)
 
   const suggestedAddons = useMemo(() => {
     if (!Array.isArray(addons) || addons.length === 0) return []
@@ -688,12 +719,22 @@ export default function Cart() {
     }
   }, [deliveryAddressMode])
 
+  // Follow the default address: when user picks/edits/deletes an address in the
+  // location selector, the default changes and checkout must switch to it.
+  const lastDefaultAddressIdRef = useRef(null)
   useEffect(() => {
     const defaultId = getAddressId(savedAddress)
-    if (deliveryAddressMode !== "current" && !selectedAddressId && defaultId) {
+    if (deliveryAddressMode === "current" || !defaultId) return
+    if (defaultId !== lastDefaultAddressIdRef.current) {
+      lastDefaultAddressIdRef.current = defaultId
+      setSelectedAddressId(defaultId)
+      return
+    }
+    const stillExists = addresses.some((a) => getAddressId(a) === selectedAddressId)
+    if (!selectedAddressId || !stillExists) {
       setSelectedAddressId(defaultId)
     }
-  }, [savedAddress, selectedAddressId, deliveryAddressMode])
+  }, [savedAddress, selectedAddressId, deliveryAddressMode, addresses])
 
   // Get restaurant ID from cart or restaurant data
   // Priority: restaurantData > cart[0].restaurantId
@@ -1044,7 +1085,11 @@ export default function Cart() {
             originalPrice: coupon.originalPrice,
             discountedPrice: coupon.discountedPrice,
             customerGroup: coupon.customerGroup || "all",
-            isGlobalCoupon: Boolean(coupon.isGlobalCoupon)
+            isGlobalCoupon: Boolean(coupon.isGlobalCoupon),
+            discountType: coupon.discountType,
+            discountValue: Number(coupon.discountValue || 0),
+            maxDiscount: coupon.maxDiscount != null ? Number(coupon.maxDiscount) : null,
+            showInCart: coupon.showInCart !== false
           }))
           
           setAvailableCoupons(allCoupons)
@@ -1119,6 +1164,13 @@ export default function Cart() {
         if (!ignore && response?.data?.success && response?.data?.data?.pricing) {
           setOutOfRadiusMessage("")
           setPricing(response.data.data.pricing)
+
+          // Auto-applied coupon rejected by backend -> drop it (next eligible one will be tried)
+          if (appliedCoupon?.autoApplied && !response.data.data.pricing.appliedCoupon) {
+            setAppliedCoupon(null)
+            setCouponCode("")
+            setManualCouponCode("")
+          }
 
           // Update applied coupon if backend returns one
           if (response.data.data.pricing.appliedCoupon && !appliedCoupon) {
@@ -1240,6 +1292,184 @@ export default function Cart() {
 
   // Use backend pricing if available, otherwise fallback to database fee settings
   const subtotal = pricing?.subtotal || cart.reduce((sum, item) => sum + (item.price || 0) * (item.quantity || 1), 0)
+  const itemsSubtotal = cart.reduce((sum, item) => sum + (item.price || 0) * (item.quantity || 1), 0)
+
+  // ---------- Auto-apply best eligible coupon ----------
+  // Any active coupon set by admin whose min order is met is applied automatically.
+  const estimateCouponDiscount = (coupon, amount) => {
+    if (!coupon) return 0
+    let d = coupon.discountType === "percentage"
+      ? (amount * Number(coupon.discountValue ?? coupon.discountPercentage ?? 0)) / 100
+      : Number(coupon.discountValue ?? coupon.discount ?? 0)
+    if (coupon.maxDiscount != null && Number(coupon.maxDiscount) > 0) d = Math.min(d, Number(coupon.maxDiscount))
+    return Math.max(0, Math.min(d, amount))
+  }
+
+  useEffect(() => {
+    if (cart.length === 0 || !hasSavedAddress) return
+
+    // Applied coupon no longer meets min order (items removed) -> remove it
+    if (appliedCoupon && itemsSubtotal < Number(appliedCoupon.minOrder || 0)) {
+      autoTriedCouponsRef.current.delete(appliedCoupon.code)
+      const removedCode = appliedCoupon.code
+      const minOrder = Number(appliedCoupon.minOrder || 0)
+      setAppliedCoupon(null)
+      setCouponCode("")
+      setManualCouponCode("")
+      toast.info(`Coupon ${removedCode} removed - min order ${RUPEE_SYMBOL}${minOrder}`)
+      return
+    }
+
+    if (appliedCoupon || couponCode || userRemovedCouponRef.current) return
+
+    const isFirstTimeOnly = (c) => ["new", "first-time"].includes(String(c.customerGroup || "").toLowerCase())
+    const eligible = availableCoupons.filter((c) =>
+      c?.code &&
+      c.showInCart !== false &&
+      !autoTriedCouponsRef.current.has(c.code) &&
+      itemsSubtotal >= Number(c.minOrder || 0) &&
+      !(isFirstTimeOnly(c) && userOrderCount > 0)
+    )
+    if (eligible.length === 0) return
+
+    const best = eligible.reduce((a, b) =>
+      estimateCouponDiscount(b, itemsSubtotal) > estimateCouponDiscount(a, itemsSubtotal) ? b : a
+    )
+    autoTriedCouponsRef.current.add(best.code)
+    setAppliedCoupon({ ...best, autoApplied: true })
+    setCouponCode(best.code)
+    setManualCouponCode(best.code)
+    const est = Math.round(estimateCouponDiscount(best, itemsSubtotal))
+    toast.success(est > 0 ? `'${best.code}' auto-applied! You save ${RUPEE_SYMBOL}${est}` : `'${best.code}' auto-applied!`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availableCoupons, itemsSubtotal, appliedCoupon, couponCode, hasSavedAddress, userOrderCount, cart.length])
+
+  // ---------- Fetch restaurant menu for suggestions + cart item images ----------
+  useEffect(() => {
+    const idToUse = restaurantData?._id || restaurantData?.restaurantId || cart[0]?.restaurantId
+    if (!idToUse || cart.length === 0) return
+    let cancelled = false
+    const toArray = (v) => Array.isArray(v) ? v : (v && typeof v === "object" ? Object.values(v).filter((e) => e && typeof e === "object") : [])
+    ;(async () => {
+      try {
+        setLoadingMenuSuggestions(true)
+        const res = await restaurantAPI.getMenuByRestaurantId(String(idToUse))
+        const sections = toArray(res?.data?.data?.menu?.sections)
+        const flat = []
+        sections.forEach((section) => {
+          const sectionName = String(section?.name || section?.title || "")
+          toArray(section?.items).forEach((it) => flat.push({ ...it, _section: sectionName }))
+          toArray(section?.subsections).forEach((sub) =>
+            toArray(sub?.items).forEach((it) => flat.push({ ...it, _section: `${sectionName} ${sub?.name || ""}` }))
+          )
+        })
+        if (!cancelled) setMenuItems(flat)
+      } catch (error) {
+        debugError("Menu suggestions fetch failed:", error)
+        if (!cancelled) setMenuItems([])
+      } finally {
+        if (!cancelled) setLoadingMenuSuggestions(false)
+      }
+    })()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restaurantData?._id, restaurantData?.restaurantId, cart[0]?.restaurantId])
+
+  const pickImage = (obj) => {
+    if (!obj) return ""
+    const raw =
+      (typeof obj.image === "string" && obj.image) ||
+      obj.image?.url ||
+      (typeof obj.imageUrl === "string" && obj.imageUrl) ||
+      obj.imageUrl?.url ||
+      (Array.isArray(obj.images) ? (typeof obj.images[0] === "string" ? obj.images[0] : obj.images[0]?.url) : "") ||
+      ""
+    return normalizeImageUrl(raw)
+  }
+
+  const menuItemById = useMemo(() => {
+    const map = new Map()
+    menuItems.forEach((it) => {
+      const id = String(it.id || it._id || "")
+      if (id) map.set(id, it)
+      if (it.name) map.set(`name:${String(it.name).trim().toLowerCase()}`, it)
+    })
+    return map
+  }, [menuItems])
+
+  const getCartItemImage = (item) => {
+    const own = pickImage(item)
+    if (own) return own
+    const match =
+      menuItemById.get(String(item.itemId || "")) ||
+      menuItemById.get(String(item.id || "")) ||
+      menuItemById.get(`name:${String(item.name || "").trim().toLowerCase()}`)
+    return pickImage(match)
+  }
+
+  // Desserts / drinks first, then recommended, then others; excludes items already in cart
+  const menuSuggestions = useMemo(() => {
+    if (menuItems.length === 0) return []
+    const inCart = new Set(cart.flatMap((c) => [String(c.itemId || ""), String(c.id || ""), String(c.name || "").toLowerCase()]))
+    const sweetRe = /(dessert|sweet|ice ?cream|kulfi|gulab|jamun|rasmalai|halwa|kheer|brownie|cake|pastry|mithai|sundae|falooda|rabri|shrikhand)/i
+    const drinkRe = /(beverage|drink|shake|lassi|juice|mocktail|soda|cola|coffee|tea|smoothie|mojito|chaas|buttermilk|cold ?drink)/i
+    const sideRe = /(starter|side|snack|fries|papad|raita|salad|bread|roti|naan)/i
+    const seen = new Set()
+    const scored = menuItems
+      .filter((it) => {
+        const id = String(it.id || it._id || "")
+        const key = id || String(it.name || "").toLowerCase()
+        if (!key || seen.has(key)) return false
+        seen.add(key)
+        if (it.isAvailable === false) return false
+        if (inCart.has(id) || inCart.has(String(it.name || "").toLowerCase())) return false
+        if (vegMode === true && String(it.foodType || "").toLowerCase() !== "veg") return false
+        if (hasFoodVariants(it)) return false
+        return Number(it.price) > 0
+      })
+      .map((it) => {
+        const text = `${it._section} ${it.name} ${it.category || ""}`
+        let score = 0
+        let tag = ""
+        if (sweetRe.test(text)) { score += 100; tag = "Dessert" }
+        else if (drinkRe.test(text)) { score += 80; tag = "Drink" }
+        else if (sideRe.test(text)) { score += 30; tag = "Side" }
+        if (it.isRecommended === true || String(it.isRecommended) === "true") { score += 40; tag = tag || "Bestseller" }
+        if (pickImage(it)) score += 15
+        return { ...it, _score: score, _tag: tag }
+      })
+      .sort((a, b) => b._score - a._score)
+    return scored.slice(0, 12)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuItems, cart, vegMode])
+
+  const handleAddSuggestion = (it) => {
+    const cartRestaurantId = cart[0]?.restaurantId || restaurantId
+    const cartRestaurantName = cart[0]?.restaurant || restaurantName
+    if (!cartRestaurantId || !cartRestaurantName) {
+      toast.error("Restaurant information is missing. Please refresh the page.")
+      return
+    }
+    const itemId = String(it.id || it._id)
+    const lineItemId = buildCartLineId(itemId, "")
+    addToCart({
+      id: lineItemId,
+      lineItemId,
+      itemId,
+      name: it.name,
+      price: Number(it.price) || 0,
+      variantPrice: Number(it.price) || 0,
+      image: pickImage(it),
+      description: it.description || "",
+      foodType: it.foodType,
+      isVeg: String(it.foodType || "").toLowerCase() === "veg",
+      restaurant: cartRestaurantName,
+      restaurantId: cartRestaurantId,
+      preparationTime: it.preparationTime,
+      moduleType: "food",
+    })
+    toast.success(`${it.name} added`)
+  }
   const fallbackDeliveryFee = (() => {
     if (appliedCoupon?.freeDelivery) {
       return 0
@@ -1670,6 +1900,8 @@ export default function Cart() {
 
 
   const handleRemoveCoupon = async () => {
+    // User explicitly removed a coupon -> stop auto-applying for this session
+    userRemovedCouponRef.current = true
     setAppliedCoupon(null)
     setCouponCode("")
     setManualCouponCode("")
@@ -1816,7 +2048,7 @@ export default function Cart() {
           variantName: item.variantName || undefined,
           variantPrice: item.variantPrice || item.price,
           quantity: item.quantity || 1,
-          image: item.image || "",
+          image: getCartItemImage(item) || item.image || "",
           description: item.description || "",
           isVeg: item.isVeg !== false,
           preparationTime: item.preparationTime,
@@ -2421,16 +2653,12 @@ export default function Cart() {
               <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-4 md:py-5 rounded-2xl md:rounded-3xl shadow-sm border border-slate-100 dark:border-gray-800">
                 <div className="space-y-3 md:space-y-4">
                   {cart.map((item) => {
-                    const itemImage =
-                      item.image ||
-                      item.imageUrl ||
-                      (Array.isArray(item.images) ? item.images[0] : "") ||
-                      "";
+                    const itemImage = getCartItemImage(item);
 
                     return (
                       <div key={item.id} className="flex items-center gap-3 md:gap-4">
                         {/* Food Photo */}
-                        <div className="w-12 h-12 md:w-14 md:h-14 rounded-xl overflow-hidden bg-[#FAF5ED] dark:bg-zinc-800 border border-[#E8DEC8] dark:border-zinc-700 flex-shrink-0 flex items-center justify-center shadow-xs">
+                        <div className="w-16 h-16 md:w-20 md:h-20 rounded-xl overflow-hidden bg-[#FAF5ED] dark:bg-zinc-800 border border-[#E8DEC8] dark:border-zinc-700 flex-shrink-0 flex items-center justify-center shadow-xs">
                           {itemImage ? (
                             <img
                               src={itemImage}
@@ -2668,6 +2896,80 @@ export default function Cart() {
                       ))}
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Menu suggestions - desserts, drinks & bestsellers from the same restaurant */}
+              {(loadingMenuSuggestions || menuSuggestions.length > 0) && activeCartTab !== 'grocery' && activeCartTab !== 'accessories' && (
+                <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-5 rounded-2xl shadow-sm border border-slate-100 dark:border-gray-800">
+                  <div className="flex items-center justify-between mb-3 md:mb-4">
+                    <div className="flex items-center gap-2 md:gap-3">
+                      <div className="w-7 h-7 md:w-8 md:h-8 bg-gradient-to-br from-pink-100 to-amber-100 dark:from-pink-900/30 dark:to-amber-900/30 rounded-lg flex items-center justify-center">
+                        <span className="text-sm md:text-base">🍨</span>
+                      </div>
+                      <div>
+                        <p className="text-sm md:text-base font-semibold text-gray-800 dark:text-gray-200 leading-tight">Add something sweet?</p>
+                        <p className="text-[11px] md:text-xs text-gray-500 dark:text-gray-400">Desserts, drinks & bestsellers you may like</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex gap-3 md:gap-4 overflow-x-auto pb-2 -mx-4 md:-mx-6 px-4 md:px-6 scrollbar-hide snap-x">
+                    {loadingMenuSuggestions && menuSuggestions.length === 0
+                      ? [1, 2, 3].map((i) => (
+                        <div key={i} className="flex-shrink-0 w-32 md:w-40 animate-pulse">
+                          <div className="w-full h-28 md:h-32 bg-gray-200 dark:bg-gray-700 rounded-xl" />
+                          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded mt-2" />
+                          <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded mt-1 w-2/3" />
+                        </div>
+                      ))
+                      : menuSuggestions.map((it) => {
+                        const img = pickImage(it)
+                        const isVegItem = String(it.foodType || "").toLowerCase() === "veg"
+                        return (
+                          <motion.div
+                            key={String(it.id || it._id)}
+                            whileTap={{ scale: 0.97 }}
+                            className="flex-shrink-0 w-32 md:w-40 snap-start rounded-xl border border-slate-100 dark:border-gray-800 overflow-hidden bg-white dark:bg-[#111]"
+                          >
+                            <div className="relative h-28 md:h-32 bg-[#FAF5ED] dark:bg-zinc-800">
+                              {img ? (
+                                <img
+                                  src={img}
+                                  alt={it.name}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => { e.currentTarget.style.display = "none" }}
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-[#5C381E]/50">
+                                  <Utensils className="w-7 h-7" />
+                                </div>
+                              )}
+                              {it._tag && (
+                                <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-semibold uppercase tracking-wide">
+                                  {it._tag}
+                                </span>
+                              )}
+                              <div className="absolute top-1.5 left-1.5 w-3.5 h-3.5 bg-white border flex items-center justify-center rounded-[3px]" style={{ borderColor: isVegItem ? "#16a34a" : "#5C381E" }}>
+                                <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: isVegItem ? "#16a34a" : "#5C381E" }} />
+                              </div>
+                            </div>
+                            <div className="p-2">
+                              <p className="text-xs md:text-sm font-medium text-gray-800 dark:text-gray-200 line-clamp-2 leading-tight min-h-[2rem]">{it.name}</p>
+                              <div className="flex items-center justify-between mt-1.5">
+                                <span className="text-xs md:text-sm font-semibold text-gray-900 dark:text-gray-100">{RUPEE_SYMBOL}{Number(it.price) || 0}</span>
+                                <button
+                                  onClick={() => handleAddSuggestion(it)}
+                                  className="px-2.5 py-1 text-[11px] font-bold rounded-md border border-[#5C381E] text-[#5C381E] bg-[#FFF8F0] hover:bg-[#5C381E] hover:text-white transition-colors"
+                                >
+                                  ADD
+                                </button>
+                              </div>
+                            </div>
+                          </motion.div>
+                        )
+                      })}
+                  </div>
                 </div>
               )}
 
@@ -3177,244 +3479,334 @@ export default function Cart() {
 
 
       {/* Placing Order Modal */}
-      {showPlacingOrder && (
-        <div className="fixed inset-0 z-[60] h-screen w-screen overflow-hidden">
-          {/* Backdrop */}
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-
-          {/* Modal Sheet */}
-          <div
-            className="absolute bottom-0 left-0 right-0 bg-white rounded-t-3xl shadow-2xl overflow-hidden"
-            style={{ animation: 'slideUpModal 0.4s cubic-bezier(0.16, 1, 0.3, 1)' }}
+      {/* Placing Order - animated sheet */}
+      <AnimatePresence>
+        {showPlacingOrder && (
+          <motion.div
+            className="fixed inset-0 z-[60] h-screen w-screen overflow-hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
           >
-            <div className="px-6 py-8">
-              {/* Title */}
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                {paymentStage === 'proceeding' ? 'Preparing secure payment...' : 'Placing your order'}
-              </h2>
-              {paymentStage === 'proceeding' && (
-                <p className="text-sm text-gray-500 mb-6">Setting up your Razorpay payment session. Please wait...</p>
-              )}
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-md" />
 
-              {/* Payment Info */}
-              <div className="flex items-center gap-4 mb-5">
-                <div className="w-14 h-14 rounded-xl border border-gray-200 flex items-center justify-center bg-white shadow-sm">
-                  <CreditCard className="w-6 h-6 text-gray-600" />
-                </div>
-                <div>
-                  <p className="text-lg font-semibold text-gray-900">
-                    {selectedPaymentMethod === "razorpay"
-                      ? `Pay ${RUPEE_SYMBOL}${total.toFixed(2)} online (Razorpay)`
-                      : selectedPaymentMethod === "wallet"
-                        ? `Pay ${RUPEE_SYMBOL}${total.toFixed(2)} from Wallet`
-                        : `Pay on delivery (COD)`}
-                  </p>
-                </div>
-              </div>
-
-              {/* Delivery Address */}
-              <div className="flex items-center gap-4 mb-8">
-                <div className="w-14 h-14 rounded-xl border border-gray-200 flex items-center justify-center bg-gray-50">
-                  <svg className="w-7 h-7 text-gray-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                    <path d="M9 22V12h6v10" />
-                  </svg>
-                </div>
-                <div>
-                  <p className="text-lg font-semibold text-gray-900">Delivering to Location</p>
-                  <p className="text-sm text-gray-600 mt-1">
-                    {defaultAddress ? (formatFullAddress(defaultAddress) || defaultAddress?.formattedAddress || defaultAddress?.address || "Address") : "Add address"}
-                  </p>
-                  <p className="text-sm text-gray-500">
-                    {defaultAddress ? (formatFullAddress(defaultAddress) || "Address") : "Address"}
-                  </p>
-                </div>
-              </div>
-
-              {/* Progress Bar */}
-              <div className="relative mb-6">
-                <div className="h-2.5 bg-gray-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#5C381E] to-[#482A14] rounded-full transition-all duration-100 ease-linear"
-                    style={{
-                      width: `${orderProgress}%`,
-                      boxShadow: '0 0 10px rgba(235, 89, 14, 0.5)'
-                    }}
+            <motion.div
+              className="absolute bottom-0 left-0 right-0 bg-white dark:bg-[#141414] rounded-t-[2rem] shadow-2xl overflow-hidden"
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 28, stiffness: 260 }}
+            >
+              <div className="px-6 pt-8 pb-7">
+                {/* Animated cooking pot */}
+                <div className="relative mx-auto mb-6 w-36 h-36">
+                  {/* rotating dashed ring */}
+                  <motion.div
+                    className="absolute inset-0 rounded-full border-[3px] border-dashed border-[#C5A059]/60"
+                    animate={{ rotate: 360 }}
+                    transition={{ repeat: Infinity, duration: 8, ease: "linear" }}
                   />
+                  {/* pulsing glow */}
+                  <motion.div
+                    className="absolute inset-3 rounded-full bg-gradient-to-br from-[#FFF3E0] to-[#F5E6D3] dark:from-[#3a2a1c] dark:to-[#2a1d12]"
+                    animate={{ scale: [1, 1.06, 1] }}
+                    transition={{ repeat: Infinity, duration: 1.6, ease: "easeInOut" }}
+                  />
+                  {/* orbiting food emojis */}
+                  <motion.div
+                    className="absolute inset-0"
+                    animate={{ rotate: -360 }}
+                    transition={{ repeat: Infinity, duration: 6, ease: "linear" }}
+                  >
+                    {["🍕", "🍜", "🥗", "🍰"].map((e, i) => (
+                      <span
+                        key={e}
+                        className="absolute text-xl"
+                        style={{
+                          top: "50%",
+                          left: "50%",
+                          transform: `rotate(${i * 90}deg) translateY(-68px) rotate(-${i * 90}deg)`,
+                          marginTop: -12,
+                          marginLeft: -12,
+                        }}
+                      >
+                        {e}
+                      </span>
+                    ))}
+                  </motion.div>
+                  {/* pot + steam */}
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="relative">
+                      {[0, 1, 2].map((i) => (
+                        <motion.span
+                          key={i}
+                          className="absolute -top-6 w-1.5 h-5 rounded-full bg-[#C5A059]/50"
+                          style={{ left: 10 + i * 12 }}
+                          animate={{ y: [-2, -16], opacity: [0, 0.9, 0], scaleY: [0.6, 1.2, 0.8] }}
+                          transition={{ repeat: Infinity, duration: 1.4, delay: i * 0.3, ease: "easeOut" }}
+                        />
+                      ))}
+                      <motion.div
+                        className="text-5xl"
+                        animate={{ rotate: [-4, 4, -4] }}
+                        transition={{ repeat: Infinity, duration: 0.9, ease: "easeInOut" }}
+                      >
+                        🍲
+                      </motion.div>
+                    </div>
+                  </div>
                 </div>
-                {/* Animated shimmer effect */}
-                <div
-                  className="absolute inset-0 h-2.5 rounded-full overflow-hidden pointer-events-none"
-                  style={{
-                    background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)',
-                    animation: 'shimmer 1.5s infinite',
-                    width: `${orderProgress}%`
-                  }}
-                />
-              </div>
 
-              {/* Cancel Button */}
-              <button
-                onClick={() => {
-                  setShowPlacingOrder(false)
-                  setIsPlacingOrder(false)
-                }}
-                className="w-full text-right"
-              >
-                <span className="text-[#5C381E] font-semibold text-base hover:text-[#482A14] transition-colors">
-                  CANCEL
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Order Success Celebration Page */}
-      {showOrderSuccess && (
-        <div
-          className="fixed inset-0 z-[70] bg-white dark:bg-[#0a0a0a] flex flex-col items-center justify-center h-screen w-screen overflow-hidden"
-          style={{ animation: 'fadeIn 0.3s ease-out' }}
-        >
-          {/* Confetti Background */}
-          <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            {/* Animated confetti pieces */}
-            {[...Array(50)].map((_, i) => (
-              <div
-                key={i}
-                className="absolute w-3 h-3 rounded-sm"
-                style={{
-                  left: `${Math.random() * 100}%`,
-                  top: `-10%`,
-                  backgroundColor: ['#5C381E', '#3b82f6', '#f59e0b', '#ef4444', '#482A14', '#ec4899'][Math.floor(Math.random() * 6)],
-                  animation: `confettiFall ${2 + Math.random() * 2}s linear ${Math.random() * 2}s infinite`,
-                  transform: `rotate(${Math.random() * 360}deg)`,
-                }}
-              />
-            ))}
-          </div>
-
-          {/* Success Content */}
-          <div className="relative z-10 flex flex-col items-center px-6">
-            {/* Success Tick Circle */}
-            <div
-              className="relative mb-8"
-              style={{ animation: 'scaleIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.2s both' }}
-            >
-              {/* Outer ring animation */}
-              <div
-                className="absolute inset-0 w-32 h-32 rounded-full border-4"
-                style={{
-                  borderColor: '#22c55e',
-                  animation: 'ringPulse 1.5s ease-out infinite',
-                  opacity: 0.3
-                }}
-              />
-              {/* Main circle */}
-              <div 
-                className="w-32 h-32 rounded-full flex items-center justify-center shadow-2xl shadow-green-200/60 dark:shadow-green-900/40"
-                style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}
-              >
-                <svg
-                  className="w-16 h-16 text-white"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  style={{ animation: 'checkDraw 0.5s ease-out 0.5s both' }}
-                >
-                  <path d="M5 12l5 5L19 7" className="check-path" />
-                </svg>
-              </div>
-              {/* Sparkles */}
-              {[...Array(6)].map((_, i) => (
-                <div
-                  key={i}
-                  className="absolute w-2 h-2 bg-yellow-400 dark:bg-yellow-300 rounded-full"
-                  style={{
-                    top: '50%',
-                    left: '50%',
-                    animation: `sparkle 0.6s ease-out ${0.3 + i * 0.1}s both`,
-                    transform: `rotate(${i * 60}deg) translateY(-80px)`,
-                  }}
-                />
-              ))}
-            </div>
-
-            {/* Location Info */}
-            <div
-              className="text-center"
-              style={{ animation: 'slideUp 0.5s ease-out 0.6s both' }}
-            >
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <div className="w-5 h-5 text-red-500 dark:text-red-400">
-                  <svg viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-                  </svg>
-                </div>
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-                  {defaultAddress?.city || "Your Location"}
+                <h2 className="text-center text-2xl font-extrabold text-gray-900 dark:text-white mb-1">
+                  {paymentStage === 'proceeding' ? 'Preparing secure payment' : 'Placing your order'}
                 </h2>
-              </div>
-              <p className="text-gray-500 dark:text-gray-400 text-base">
-                {defaultAddress ? (formatFullAddress(defaultAddress) || defaultAddress?.formattedAddress || defaultAddress?.address || "Delivery Address") : "Delivery Address"}
-              </p>
-            </div>
+                <AnimatePresence mode="wait">
+                  <motion.p
+                    key={paymentStage === 'proceeding' ? 'pay' : placingStep}
+                    className="text-center text-sm text-gray-500 dark:text-gray-400 mb-6"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.25 }}
+                  >
+                    {paymentStage === 'proceeding'
+                      ? 'Setting up your Razorpay payment session...'
+                      : ['Confirming your items...', 'Sending order to the restaurant...', 'Getting the chef ready...', 'Almost there...'][placingStep]}
+                  </motion.p>
+                </AnimatePresence>
 
-            {/* Order Placed Message */}
-            <div
-              className="mt-12 text-center"
-              style={{ animation: 'slideUp 0.5s ease-out 0.8s both' }}
-            >
-              <h3 className="text-3xl font-bold text-[#5C381E] dark:text-orange-400 mb-2">Order Placed!</h3>
-              <p className="text-gray-600 dark:text-gray-300">Your delicious food is on its way</p>
-              {/* Payment status badge */}
-              <div className="mt-3 inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-semibold"
-                style={{ background: completedPaymentMethod === 'cash' ? '#f3f4f6' : '#dcfce7', color: completedPaymentMethod === 'cash' ? '#374151' : '#166534' }}>
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 12l5 5L19 7" />
-                </svg>
-                {completedPaymentMethod === 'cash'
-                  ? 'Cash on Delivery'
-                  : completedPaymentMethod === 'wallet'
-                    ? 'Paid via Wallet'
-                    : completedPaymentMethod === 'razorpay'
-                      ? 'Payment Successful'
-                      : 'Order Confirmed'}
-              </div>
-            </div>
+                {/* Steps */}
+                <div className="flex items-center justify-between mb-6 px-2">
+                  {['Items', 'Restaurant', 'Kitchen', 'Done'].map((label, i) => {
+                    const done = placingStep > i
+                    const active = placingStep === i
+                    return (
+                      <Fragment key={label}>
+                        <div className="flex flex-col items-center gap-1.5">
+                          <motion.div
+                            className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${done ? 'bg-green-500 text-white' : active ? 'bg-[#5C381E] text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-400'}`}
+                            animate={active ? { scale: [1, 1.15, 1] } : { scale: 1 }}
+                            transition={active ? { repeat: Infinity, duration: 1 } : {}}
+                          >
+                            {done ? <Check className="w-4 h-4" /> : i + 1}
+                          </motion.div>
+                          <span className={`text-[10px] font-semibold ${done || active ? 'text-gray-800 dark:text-gray-200' : 'text-gray-400'}`}>{label}</span>
+                        </div>
+                        {i < 3 && (
+                          <div className="flex-1 h-1 mx-1 mb-5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                            <motion.div
+                              className="h-full bg-gradient-to-r from-green-500 to-emerald-400"
+                              initial={{ width: 0 }}
+                              animate={{ width: placingStep > i ? '100%' : '0%' }}
+                              transition={{ duration: 0.5 }}
+                            />
+                          </div>
+                        )}
+                      </Fragment>
+                    )
+                  })}
+                </div>
 
-            {/* Action Buttons */}
-            <div className="mt-10 flex flex-col gap-4 w-full max-w-[280px]">
-              {placedOrderId && (
+                {/* Summary rows */}
+                <div className="rounded-2xl bg-gray-50 dark:bg-[#1c1c1c] p-4 space-y-3 mb-5">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#262626] border border-gray-200 dark:border-gray-700 flex items-center justify-center">
+                      <CreditCard className="w-5 h-5 text-gray-600 dark:text-gray-300" />
+                    </div>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                      {selectedPaymentMethod === "razorpay"
+                        ? `Pay ${RUPEE_SYMBOL}${total.toFixed(2)} online`
+                        : selectedPaymentMethod === "wallet"
+                          ? `Pay ${RUPEE_SYMBOL}${total.toFixed(2)} from Wallet`
+                          : `Pay ${RUPEE_SYMBOL}${total.toFixed(2)} on delivery`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#262626] border border-gray-200 dark:border-gray-700 flex items-center justify-center flex-shrink-0">
+                      <MapPin className="w-5 h-5 text-gray-600 dark:text-gray-300" />
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-300 line-clamp-2">
+                      {defaultAddress ? (formatFullAddress(defaultAddress) || defaultAddress?.formattedAddress || defaultAddress?.address || "Address") : "Add address"}
+                    </p>
+                  </div>
+                </div>
+
                 <button
                   onClick={() => {
-                    if (placedOrderIsUnified) {
-                      navigate('/food/user/orders');
-                    } else {
-                      navigate(`/food/user/orders/${placedOrderId}`);
-                    }
+                    setShowPlacingOrder(false)
+                    setIsPlacingOrder(false)
                   }}
-                  className="bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-zinc-700 text-[#5C381E] font-semibold py-4 px-4 rounded-xl border-2 border-[#5C381E] transition-all w-full shadow-sm"
-                  style={{ animation: 'slideUp 0.5s ease-out 1s both' }}
+                  className="w-full py-3 rounded-xl text-[#5C381E] dark:text-[#C5A059] font-bold text-sm hover:bg-orange-50 dark:hover:bg-white/5 transition-colors"
                 >
-                  Track Order
+                  CANCEL
                 </button>
-              )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-              <button
-                onClick={handleContinueShopping}
-                className="bg-[#5C381E] hover:bg-[#482A14] text-white font-semibold py-4 px-4 rounded-xl shadow-lg shadow-orange-200/70 dark:shadow-orange-950/40 transition-all hover:shadow-xl hover:scale-105 w-full"
-                style={{ animation: 'slideUp 0.5s ease-out 1.1s both' }}
+      {/* Order Success Celebration Page */}
+      <AnimatePresence>
+        {showOrderSuccess && (
+          <motion.div
+            className="fixed inset-0 z-[70] flex flex-col items-center justify-center h-screen w-screen overflow-hidden bg-gradient-to-b from-[#FFF8EE] via-white to-white dark:from-[#1a120b] dark:via-[#0a0a0a] dark:to-[#0a0a0a]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            {/* soft radial burst */}
+            <motion.div
+              className="absolute w-[140vmax] h-[140vmax] rounded-full pointer-events-none"
+              style={{ background: 'radial-gradient(circle, rgba(34,197,94,0.18) 0%, rgba(34,197,94,0) 45%)' }}
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              transition={{ duration: 1.2, ease: "easeOut" }}
+            />
+
+            <div className="relative z-10 flex flex-col items-center px-6 w-full max-w-md">
+              {/* Animated success badge */}
+              <div className="relative mb-8 w-36 h-36 flex items-center justify-center">
+                {[0, 1, 2].map((i) => (
+                  <motion.div
+                    key={i}
+                    className="absolute inset-0 rounded-full border-2 border-green-400"
+                    initial={{ scale: 0.6, opacity: 0 }}
+                    animate={{ scale: [0.8, 1.9], opacity: [0.6, 0] }}
+                    transition={{ repeat: Infinity, duration: 2.2, delay: 0.6 + i * 0.7, ease: "easeOut" }}
+                  />
+                ))}
+                <motion.div
+                  className="w-32 h-32 rounded-full flex items-center justify-center shadow-2xl shadow-green-300/60 dark:shadow-green-900/40"
+                  style={{ background: 'linear-gradient(135deg, #34d399, #16a34a)' }}
+                  initial={{ scale: 0, rotate: -120 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ type: "spring", stiffness: 220, damping: 14, delay: 0.15 }}
+                >
+                  <svg className="w-16 h-16 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <motion.path
+                      d="M5 12l5 5L19 7"
+                      initial={{ pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ duration: 0.5, delay: 0.55, ease: "easeOut" }}
+                    />
+                  </svg>
+                </motion.div>
+                {/* sparkle burst */}
+                {[...Array(8)].map((_, i) => (
+                  <motion.span
+                    key={i}
+                    className="absolute w-2 h-2 rounded-full"
+                    style={{ background: i % 2 ? '#f59e0b' : '#C5A059', top: '50%', left: '50%', marginTop: -4, marginLeft: -4 }}
+                    initial={{ x: 0, y: 0, opacity: 0, scale: 0 }}
+                    animate={{
+                      x: Math.cos((i * Math.PI) / 4) * 95,
+                      y: Math.sin((i * Math.PI) / 4) * 95,
+                      opacity: [0, 1, 0],
+                      scale: [0, 1.4, 0.4],
+                    }}
+                    transition={{ duration: 0.9, delay: 0.5, ease: "easeOut" }}
+                  />
+                ))}
+              </div>
+
+              <motion.h3
+                className="text-3xl md:text-4xl font-extrabold text-[#5C381E] dark:text-[#E8C27A] mb-2 text-center"
+                initial={{ opacity: 0, y: 20, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ type: "spring", stiffness: 200, damping: 18, delay: 0.7 }}
               >
-                Continue Shopping
-              </button>
+                Order Placed!
+              </motion.h3>
+              <motion.p
+                className="text-gray-600 dark:text-gray-300 text-center"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.85 }}
+              >
+                The kitchen has your order — we'll start cooking soon 👨‍🍳
+              </motion.p>
+
+              {/* Delivery card */}
+              <motion.div
+                className="mt-6 w-full rounded-2xl bg-white/90 dark:bg-[#161616] border border-gray-100 dark:border-gray-800 shadow-lg p-4"
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 1, type: "spring", stiffness: 160, damping: 20 }}
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center flex-shrink-0">
+                    <MapPin className="w-5 h-5 text-red-500" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-gray-900 dark:text-white">Delivering to {defaultAddress?.label ? getDisplayAddressLabel(defaultAddress.label) : (defaultAddress?.city || "your location")}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mt-0.5">
+                      {defaultAddress ? (formatFullAddress(defaultAddress) || defaultAddress?.formattedAddress || defaultAddress?.address || "Delivery Address") : "Delivery Address"}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3 pt-3 border-t border-dashed border-gray-200 dark:border-gray-700 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
+                    style={{ background: completedPaymentMethod === 'cash' ? '#f3f4f6' : '#dcfce7', color: completedPaymentMethod === 'cash' ? '#374151' : '#166534' }}>
+                    <Check className="w-3.5 h-3.5" />
+                    {completedPaymentMethod === 'cash'
+                      ? 'Cash on Delivery'
+                      : completedPaymentMethod === 'wallet'
+                        ? 'Paid via Wallet'
+                        : completedPaymentMethod === 'razorpay'
+                          ? 'Payment Successful'
+                          : 'Order Confirmed'}
+                  </span>
+                  {/* delivery scooter ride */}
+                  <div className="relative w-24 h-6 overflow-hidden">
+                    <div className="absolute bottom-1 left-0 right-0 border-b-2 border-dashed border-gray-300 dark:border-gray-600" />
+                    <motion.span
+                      className="absolute bottom-0 text-lg"
+                      initial={{ x: -30 }}
+                      animate={{ x: 100 }}
+                      transition={{ repeat: Infinity, duration: 2.4, ease: "easeInOut", delay: 1.2 }}
+                    >
+                      🛵
+                    </motion.span>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Action Buttons */}
+              <div className="mt-8 flex flex-col gap-3 w-full max-w-[300px]">
+                {placedOrderId && (
+                  <motion.button
+                    onClick={() => {
+                      if (placedOrderIsUnified) {
+                        navigate('/food/user/orders');
+                      } else {
+                        navigate(`/food/user/orders/${placedOrderId}`);
+                      }
+                    }}
+                    className="bg-[#5C381E] hover:bg-[#482A14] text-white font-semibold py-4 px-4 rounded-xl shadow-lg shadow-orange-200/70 dark:shadow-orange-950/40 w-full"
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 1.15 }}
+                    whileTap={{ scale: 0.97 }}
+                  >
+                    Track Order
+                  </motion.button>
+                )}
+                <motion.button
+                  onClick={handleContinueShopping}
+                  className="bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-zinc-700 text-[#5C381E] dark:text-[#E8C27A] font-semibold py-4 px-4 rounded-xl border-2 border-[#5C381E] dark:border-[#E8C27A]/60 w-full"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 1.25 }}
+                  whileTap={{ scale: 0.97 }}
+                >
+                  Continue Shopping
+                </motion.button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Payment Selection Bottom Sheet */}
       <AnimatePresence>
