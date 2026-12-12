@@ -437,7 +437,7 @@ export default function AddToCartAnimation({
               // Respect the phone's system/gesture bar so the pill is never cut off
               bottom: dynamicBottom
                 ? undefined
-                : `calc(${bottomOffset || 20}px + max(env(safe-area-inset-bottom, 0px), 12px))`,
+                : `calc(${bottomOffset || 20}px + max(var(--app-safe-bottom, 0px), 12px))`,
               pointerEvents: 'none',
             }}
             className={`left-0 right-0 z-[9999] flex justify-center px-4 pb-4 md:pb-6 transition-all duration-300 ease-in-out bg-transparent`}

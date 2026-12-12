@@ -1087,7 +1087,7 @@ export default function DeliveryHomeV2({ tab = 'home' }) {
                   />
                 )}
                 {(tripStatus === 'PICKED_UP' || tripStatus === 'REACHED_DROP') && (
-                  <div className="absolute inset-x-0 z-[120] px-4" style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
+                  <div className="absolute inset-x-0 z-[120] px-4" style={{ bottom: 'max(1rem, var(--app-safe-bottom))' }}>
                     {tripStatus === 'PICKED_UP' ? (
                       <div className="bg-white rounded-[2rem] sm:rounded-[3rem] p-5 sm:p-8 max-h-[calc(100dvh-65px-2rem)] overflow-y-auto shadow-[0_-20px_80px_rgba(0,0,0,0.4)] border border-gray-100 flex flex-col items-center">
                         {/* Handle / Minimize */}

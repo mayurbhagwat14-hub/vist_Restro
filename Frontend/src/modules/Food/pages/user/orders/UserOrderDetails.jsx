@@ -438,7 +438,7 @@ export default function UserOrderDetails() {
   })();
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-[#0a0a0a] pb-24 font-sans relative">
+    <div className="min-h-screen bg-gray-50 dark:bg-[#0a0a0a] font-sans relative" style={{ paddingBottom: "calc(7rem + var(--app-safe-bottom, 0px))" }}>
       {/* Header */}
       <div className="bg-[var(--module-theme-color,#5C381E)] p-4 flex items-center sticky top-0 z-20 shadow-md">
         <div className="max-w-3xl mx-auto w-full flex items-center gap-3">
@@ -779,7 +779,7 @@ export default function UserOrderDetails() {
       </div>
 
       {/* Fixed Bottom Buttons */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-zinc-900 border-t border-gray-200 dark:border-zinc-800 p-4 z-20">
+      <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-zinc-900 border-t border-gray-200 dark:border-zinc-800 p-4 z-20" style={{ paddingBottom: "calc(1rem + var(--app-safe-bottom, 0px))" }}>
         <div className="max-w-3xl mx-auto flex gap-3">
           {/* CANCELLATION BUTTON (Only visible before processing) */}
           {order?.status === 'confirmed' && (

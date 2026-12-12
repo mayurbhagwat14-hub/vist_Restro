@@ -381,7 +381,7 @@ function OrderTrackingCardInner({ hasBottomNav = true }) {
         className="fixed left-4 right-4 z-[9999]"
         style={{
           bottom: hasBottomNav
-            ? "calc(5.25rem + env(safe-area-inset-bottom, 0px))"
+            ? "calc(5.25rem + var(--app-safe-bottom, 0px))"
             : "1.5rem",
         }}
       >

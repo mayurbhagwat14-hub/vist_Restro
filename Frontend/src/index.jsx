@@ -5,6 +5,10 @@ import App from './app/App.jsx'
 import { isModuleAuthenticated, initializeProactiveRefresh } from './modules/Food/utils/auth.js'
 import './shared/styles/global.css'
 import { setupSmoothScroll } from './shared/utils/smoothScroll.js'
+import { setupSafeArea } from './shared/utils/safeArea.js'
+
+// Keep fixed bottom bars above the Android system navigation bar in the app WebView
+setupSafeArea()
 
 const NATIVE_LAST_ROUTE_KEY = 'native_last_route'
 

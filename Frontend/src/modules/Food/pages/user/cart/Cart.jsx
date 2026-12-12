@@ -3413,7 +3413,7 @@ export default function Cart() {
 
       <div 
         className="bg-white dark:bg-[#1a1a1a] border-t dark:border-gray-800 shadow-lg z-30 flex-shrink-0 fixed bottom-0 left-0 right-0 hide-on-keyboard"
-        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+        style={{ paddingBottom: "var(--app-safe-bottom, 0px)" }}
       >
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-3 md:py-4">
           <div className="w-full max-w-lg mx-auto space-y-3">
@@ -3874,7 +3874,7 @@ export default function Cart() {
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 30, stiffness: 350 }}
               className="fixed bottom-0 left-0 right-0 bg-white dark:bg-[#1a1a1a] rounded-t-[2rem] z-[101] shadow-2xl overflow-hidden max-h-[82vh] md:max-h-[60vh] flex flex-col"
-              style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+              style={{ paddingBottom: "var(--app-safe-bottom, 0px)" }}
             >
               <div className="p-5 md:p-6 flex flex-col h-full min-h-0">
                 {/* Compact Drag handle */}
@@ -3996,7 +3996,7 @@ export default function Cart() {
 
                 <div
                   className="mt-auto pt-4 border-t border-gray-100 dark:border-gray-800 flex items-center gap-4 bg-white dark:bg-[#1a1a1a]"
-                  style={{ paddingBottom: "max(0.25rem, env(safe-area-inset-bottom, 0px))" }}
+                  style={{ paddingBottom: "max(0.25rem, var(--app-safe-bottom, 0px))" }}
                 >
                   <div className="flex-shrink-0">
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest leading-none mb-1">Total Pay</p>

@@ -254,7 +254,7 @@ export default function SubmitComplaint() {
           </div>
 
           {/* Submit Button */}
-          <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-zinc-900 border-t border-gray-200 dark:border-zinc-800 p-4 z-20">
+          <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-zinc-900 border-t border-gray-200 dark:border-zinc-800 p-4 z-20" style={{ paddingBottom: "calc(1rem + var(--app-safe-bottom, 0px))" }}>
             <div className="max-w-3xl mx-auto">
               <button
                 type="submit"

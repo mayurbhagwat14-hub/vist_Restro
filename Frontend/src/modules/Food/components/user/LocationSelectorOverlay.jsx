@@ -2614,7 +2614,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         </div>
 
         {/* Save Address Button */}
-        <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-t border-gray-200 dark:border-gray-800 px-4 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-t border-gray-200 dark:border-gray-800 px-4 py-4 pb-[calc(1rem+var(--app-safe-bottom))]">
           <form onSubmit={handleAddressFormSubmit}>
             <Button
               type="submit"

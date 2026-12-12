@@ -240,7 +240,7 @@ export default function StickyCartCard() {
             style={{
               bottom: isDesktop
                 ? '1.5rem'
-                : 'calc(5.5rem + env(safe-area-inset-bottom, 0px))',
+                : 'calc(5.5rem + var(--app-safe-bottom, 0px))',
             }}
             initial="initial"
             animate="animate"
