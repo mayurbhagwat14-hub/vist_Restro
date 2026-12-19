@@ -75,6 +75,33 @@ const formatDeliveryDuplicateKeyError = (err) => {
     return 'This account detail is already registered. Please check your information.';
 };
 
+/** Uppercase + strip spaces/hyphens. Returns undefined for empty so the sparse unique index ignores it. */
+export const normalizeVehicleNumber = (value) => {
+    const normalized = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return normalized || undefined;
+};
+
+/**
+ * Make sure a vehicle number is free to use. Numbers held by rejected/deleted
+ * partners are released; numbers held by active (pending/approved) partners throw.
+ */
+const ensureVehicleNumberAvailable = async (vehicleNumber, excludePartnerId = null) => {
+    if (!vehicleNumber) return;
+    const query = { vehicleNumber };
+    if (excludePartnerId) query._id = { $ne: excludePartnerId };
+
+    const holders = await FoodDeliveryPartner.find(query).select('_id status').lean();
+    for (const holder of holders) {
+        if (holder.status === 'rejected' || holder.status === 'deleted') {
+            await FoodDeliveryPartner.updateOne({ _id: holder._id }, { $unset: { vehicleNumber: 1 } });
+        } else {
+            throw new ValidationError(
+                'This vehicle number is already registered. Please use a different vehicle number.'
+            );
+        }
+    }
+};
+
 const clearPartnerForReRegistration = async (existing) => {
     if (!existing) return;
 
@@ -85,6 +112,8 @@ const clearPartnerForReRegistration = async (existing) => {
 
     if (existing.status === 'deleted') {
         existing.phone = `${existing.phone}_deleted_${Date.now()}`;
+        // Release the vehicle number so the same rider can register again.
+        existing.vehicleNumber = undefined;
         await existing.save();
     }
 };
@@ -125,21 +154,8 @@ export const registerDeliveryPartner = async (payload, files) => {
         await clearPartnerForReRegistration(existing);
     }
 
-    const normalizedVehicleNumber = vehicleNumber
-        ? String(vehicleNumber).trim().toUpperCase()
-        : undefined;
-
-    if (normalizedVehicleNumber) {
-        const existingVehicle = await FoodDeliveryPartner.findOne({
-            vehicleNumber: normalizedVehicleNumber,
-        }).select('_id phone status').lean();
-
-        if (existingVehicle) {
-            throw new ValidationError(
-                'This vehicle number is already registered. Please use a different vehicle number.'
-            );
-        }
-    }
+    const normalizedVehicleNumber = normalizeVehicleNumber(vehicleNumber);
+    await ensureVehicleNumberAvailable(normalizedVehicleNumber);
 
     const images = {};
 
@@ -276,8 +292,14 @@ export const updateDeliveryPartnerProfile = async (userId, payload, files) => {
     if (state !== undefined) partner.state = state;
     if (vehicleType !== undefined) partner.vehicleType = vehicleType;
     if (vehicleName !== undefined) partner.vehicleName = vehicleName;
-    if (vehicleNumber !== undefined) partner.vehicleNumber = vehicleNumber;
-    if (drivingLicenseNumber !== undefined) partner.drivingLicenseNumber = drivingLicenseNumber;
+    if (vehicleNumber !== undefined) {
+        const nextVehicleNumber = normalizeVehicleNumber(vehicleNumber);
+        await ensureVehicleNumberAvailable(nextVehicleNumber, partner._id);
+        partner.vehicleNumber = nextVehicleNumber;
+    }
+    if (drivingLicenseNumber) partner.drivingLicenseNumber = String(drivingLicenseNumber).trim().toUpperCase();
+    if (panNumber) partner.panNumber = String(panNumber).trim().toUpperCase();
+    if (aadharNumber) partner.aadharNumber = String(aadharNumber).replace(/\D/g, '');
 
     if (fcmToken) {
         appendPartnerFcmToken(partner, fcmToken, platform);
@@ -314,7 +336,13 @@ export const updateDeliveryPartnerProfile = async (userId, payload, files) => {
         partner.pendingApprovalType = 'changes';
     }
 
-    await partner.save();
+    try {
+        await partner.save();
+    } catch (err) {
+        const duplicateMessage = formatDeliveryDuplicateKeyError(err);
+        if (duplicateMessage) throw new ValidationError(duplicateMessage);
+        throw err;
+    }
     return {
         partner: partner.toObject(),
         requiresReapproval: updatedDocsRequiringReapproval
@@ -329,7 +357,11 @@ export const updateDeliveryPartnerDetails = async (userId, payload) => {
 
     const vehicle = payload?.vehicle;
     if (vehicle && typeof vehicle === 'object') {
-        if (vehicle.number !== undefined) partner.vehicleNumber = String(vehicle.number || '').trim();
+        if (vehicle.number !== undefined) {
+            const nextVehicleNumber = normalizeVehicleNumber(vehicle.number);
+            await ensureVehicleNumberAvailable(nextVehicleNumber, partner._id);
+            partner.vehicleNumber = nextVehicleNumber;
+        }
         if (vehicle.type !== undefined) partner.vehicleType = String(vehicle.type || '').trim();
         if (vehicle.brand !== undefined) partner.vehicleName = String(vehicle.brand || '').trim();
         if (vehicle.model !== undefined) partner.vehicleName = String(vehicle.model || '').trim();
@@ -341,7 +373,13 @@ export const updateDeliveryPartnerDetails = async (userId, payload) => {
         partner.profilePhoto = nextPhoto;
     }
 
-    await partner.save();
+    try {
+        await partner.save();
+    } catch (err) {
+        const duplicateMessage = formatDeliveryDuplicateKeyError(err);
+        if (duplicateMessage) throw new ValidationError(duplicateMessage);
+        throw err;
+    }
     return partner.toObject();
 };
 

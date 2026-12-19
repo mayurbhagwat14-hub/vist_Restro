@@ -47,6 +47,7 @@ export default function SignupStep2() {
   const previewUrlsRef = useRef(createEmptyPreviewState())
   const [previewUrls, setPreviewUrls] = useState(createEmptyPreviewState)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const submittingRef = useRef(false)
   const [uploading, setUploading] = useState({})
 
   useEffect(() => {
@@ -103,10 +104,15 @@ export default function SignupStep2() {
   const handleFileSelect = async (docType, file) => {
     if (!file) return
 
-    if (!String(file.type || "").startsWith("image/")) {
+    // Some Android/iOS pickers send HEIC files with an empty MIME type — fall back to the extension.
+    const isImageType = String(file.type || "").startsWith("image/")
+    const isImageExt = /\.(jpe?g|png|webp|heic|heif)$/i.test(String(file.name || ""))
+    if (!isImageType && !isImageExt) {
+      toast.error("Please select an image file (JPG, PNG, WEBP).")
       return
     }
     if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image is larger than 5MB. Please choose a smaller photo.")
       return
     }
 
@@ -183,37 +189,120 @@ export default function SignupStep2() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-
-    const resolvedDocuments = await getAllSignupDocumentsFromDB()
-
-    const missingDocument = DELIVERY_SIGNUP_DOC_TYPES.find((docType) => !resolvedDocuments[docType])
-    if (missingDocument) {
-      return
-    }
+    if (submittingRef.current) return
 
     const raw = sessionStorage.getItem("deliverySignupDetails")
-    if (!raw) {
-      navigate("/food/delivery/signup", { replace: true })
-      return
-    }
-
-    let details
+    let details = null
     try {
-      details = JSON.parse(raw)
+      details = raw ? JSON.parse(raw) : null
     } catch {
-      navigate("/food/delivery/signup", { replace: true })
+      details = null
+    }
+
+    const requiredDetails = ["name", "email", "vehicleNumber", "drivingLicenseNumber", "panNumber", "aadharNumber"]
+    if (!details || requiredDetails.some((key) => !String(details[key] || "").trim())) {
+      toast.error("Some details are missing. Please fill Step 1 again.")
+      navigate("/food/delivery/signup/details", { replace: true })
       return
     }
 
-    const { fcmToken, platform } = await collectFcmTokenForSignup("delivery")
+    const phoneDigits = String(details.phone || "").replace(/\D/g, "")
+    if (phoneDigits.length < 10) {
+      toast.error("Phone number not found. Please verify your phone number again.")
+      navigate("/food/delivery/login", { replace: true })
+      return
+    }
 
-    const [profilePhoto, aadharPhoto, panPhoto, drivingLicensePhoto] = await Promise.all([
-      prepareUploadFile(resolvedDocuments.profilePhoto, { preset: "profile" }),
-      prepareUploadFile(resolvedDocuments.aadharPhoto),
-      prepareUploadFile(resolvedDocuments.panPhoto),
-      prepareUploadFile(resolvedDocuments.drivingLicensePhoto),
-    ])
+    submittingRef.current = true
+    setIsSubmitting(true)
 
+    let fcmToken = null
+    let platform = "web"
+    let formData
+    try {
+      const resolvedDocuments = await getAllSignupDocumentsFromDB()
+      const missingDocument = DELIVERY_SIGNUP_DOC_TYPES.find((docType) => !resolvedDocuments[docType])
+      if (missingDocument) {
+        toast.error("Please upload all required documents.")
+        submittingRef.current = false
+        setIsSubmitting(false)
+        return
+      }
+
+      try {
+        const tokenInfo = await collectFcmTokenForSignup("delivery")
+        fcmToken = tokenInfo?.fcmToken || null
+        platform = tokenInfo?.platform || "web"
+      } catch {
+        // Push token is optional — never block signup on it.
+      }
+
+      const [profilePhoto, aadharPhoto, panPhoto, drivingLicensePhoto] = await Promise.all([
+        prepareUploadFile(resolvedDocuments.profilePhoto, { preset: "profile" }),
+        prepareUploadFile(resolvedDocuments.aadharPhoto),
+        prepareUploadFile(resolvedDocuments.panPhoto),
+        prepareUploadFile(resolvedDocuments.drivingLicensePhoto),
+      ])
+
+      formData = buildSignupFormData(details, { profilePhoto, aadharPhoto, panPhoto, drivingLicensePhoto }, fcmToken, platform)
+    } catch (error) {
+      debugError("Failed to prepare signup data:", error)
+      toast.error("Could not prepare your documents. Please re-upload and try again.")
+      submittingRef.current = false
+      setIsSubmitting(false)
+      return
+    }
+
+    const hasDeliveryAuth =
+      typeof localStorage !== "undefined" &&
+      localStorage.getItem("delivery_authenticated") === "true" &&
+      Boolean(localStorage.getItem("delivery_accessToken"))
+
+    const shouldRegister =
+      sessionStorage.getItem("deliveryNeedsRegistration") === "true" ||
+      !hasDeliveryAuth
+
+    try {
+      const response = shouldRegister
+        ? await deliveryAPI.register(formData)
+        : await deliveryAPI.completeProfile(formData)
+
+      if (response?.data?.success) {
+        sessionStorage.removeItem("deliverySignupDetails")
+        sessionStorage.removeItem("deliverySignupDocs")
+        await clearSignupDocumentsFromDB()
+        if (shouldRegister) {
+          sessionStorage.removeItem("deliveryNeedsRegistration")
+          finalizeDeliveryPendingSubmission(navigate, phoneDigits.slice(-10), { fcmToken, platform })
+        } else {
+          toast.success("Profile submitted. Waiting for admin approval.")
+          setTimeout(() => navigate("/food/delivery", { replace: true }), 1500)
+        }
+      } else {
+        toast.error(response?.data?.message || "Registration failed. Please try again.")
+      }
+    } catch (error) {
+      debugError("Error submitting registration:", error)
+      const errorMsg = getUserFacingApiError(
+        error,
+        "Registration failed. Please try again.",
+      )
+      // Only treat it as "already registered" for phone conflicts. Vehicle/PAN/Aadhaar
+      // duplicates must be shown so the rider can correct them.
+      const isFieldDuplicate = /vehicle|pan|aadhar|aadhaar|license/i.test(String(errorMsg || ""))
+      if (!isFieldDuplicate && (isAlreadyExistsError(errorMsg) || isAlreadyExistsError(error))) {
+        sessionStorage.removeItem("deliveryNeedsRegistration")
+        finalizeDeliveryPendingSubmission(navigate, phoneDigits.slice(-10), { fcmToken, platform })
+        return
+      }
+      showUserFacingApiError(error, "Registration failed. Please try again.")
+    } finally {
+      submittingRef.current = false
+      setIsSubmitting(false)
+    }
+  }
+
+  const buildSignupFormData = (details, photos, fcmToken, platform) => {
     const formData = new FormData()
     formData.append("name", details.name || "")
     formData.append("phone", String(details.phone || "").replace(/\D/g, "").slice(0, 15))
@@ -232,62 +321,17 @@ export default function SignupStep2() {
     }
     if (details.panNumber) formData.append("panNumber", details.panNumber)
     if (details.aadharNumber) formData.append("aadharNumber", details.aadharNumber)
-    formData.append("profilePhoto", profilePhoto)
-    formData.append("aadharPhoto", aadharPhoto)
-    formData.append("panPhoto", panPhoto)
-    formData.append("drivingLicensePhoto", drivingLicensePhoto)
+    formData.append("profilePhoto", photos.profilePhoto)
+    formData.append("aadharPhoto", photos.aadharPhoto)
+    formData.append("panPhoto", photos.panPhoto)
+    formData.append("drivingLicensePhoto", photos.drivingLicensePhoto)
 
     if (fcmToken) {
       formData.append("fcmToken", fcmToken)
       formData.append("platform", platform)
     }
 
-    const hasDeliveryAuth =
-      typeof localStorage !== "undefined" &&
-      localStorage.getItem("delivery_authenticated") === "true" &&
-      Boolean(localStorage.getItem("delivery_accessToken"))
-
-    const shouldRegister =
-      sessionStorage.getItem("deliveryNeedsRegistration") === "true" ||
-      !hasDeliveryAuth
-
-    setIsSubmitting(true)
-
-    try {
-      const response = shouldRegister
-        ? await deliveryAPI.register(formData)
-        : await deliveryAPI.completeProfile(formData)
-
-      if (response?.data?.success) {
-        sessionStorage.removeItem("deliverySignupDetails")
-        sessionStorage.removeItem("deliverySignupDocs")
-        await clearSignupDocumentsFromDB()
-        if (shouldRegister) {
-          sessionStorage.removeItem("deliveryNeedsRegistration")
-          const phone = String(details.phone || "").replace(/\D/g, "").slice(-10)
-          finalizeDeliveryPendingSubmission(navigate, phone, { fcmToken, platform })
-        } else {
-          toast.success("Profile submitted. Waiting for admin approval.")
-          setTimeout(() => navigate("/food/delivery", { replace: true }), 1500)
-        }
-      }
-    } catch (error) {
-      debugError("Error submitting registration:", error)
-      const errorMsg = getUserFacingApiError(
-        error,
-        "Registration failed. Please try again.",
-      )
-      // Already registered / pending — send user to verification screen instead of raw API error.
-      if (isAlreadyExistsError(errorMsg) || isAlreadyExistsError(error)) {
-        const phone = String(details.phone || "").replace(/\D/g, "").slice(-10)
-        sessionStorage.removeItem("deliveryNeedsRegistration")
-        finalizeDeliveryPendingSubmission(navigate, phone, { fcmToken, platform })
-        return
-      }
-      showUserFacingApiError(error, "Registration failed. Please try again.")
-    } finally {
-      setIsSubmitting(false)
-    }
+    return formData
   }
 
   const DocumentUpload = ({ docType, label, required = true }) => {

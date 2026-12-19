@@ -794,8 +794,13 @@ export const ProfileDetailsV2 = () => {
                         <input 
                             type="text" 
                             value={vehicleInput.number} 
-                            onChange={(e) => setVehicleInput({...vehicleInput, number: e.target.value.toUpperCase()})} 
-                            placeholder="E.g. UP 80 AB 1234"
+                            onChange={(e) => {
+                                const number = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11);
+                                setVehicleInput((prev) => ({ ...prev, number }));
+                            }}
+                            autoCapitalize="characters"
+                            autoComplete="off"
+                            placeholder="E.g. UP80AB1234"
                             className="w-full bg-transparent text-lg font-black text-black outline-none border-b-2 border-transparent focus:border-blue-600 placeholder:text-gray-200"
                         />
                     </div>
@@ -804,7 +809,7 @@ export const ProfileDetailsV2 = () => {
 
             <button 
                onClick={async () => {
-                 const num = vehicleInput.number.trim();
+                 const num = vehicleInput.number.toUpperCase().replace(/[^A-Z0-9]/g, "");
                  const brand = vehicleInput.brand.trim();
                  const type = vehicleInput.type;
 
@@ -813,8 +818,9 @@ export const ProfileDetailsV2 = () => {
 
                  // Improved validation for Indian vehicle numbers
                  // Accept common formats like MH12AB1234 or MH12A1234
-                 const numRegex = /^[A-Z]{2}[0-9]{1,2}[A-Z]{0,2}[0-9]{4}$/i;
-                 if (!numRegex.test(num.replace(/\s+/g, ""))) {
+                 const numRegex = /^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$/;
+                 const bhRegex = /^[0-9]{2}BH[0-9]{4}[A-Z]{1,2}$/;
+                 if (!numRegex.test(num) && !bhRegex.test(num)) {
                     return toast.error("Please enter a valid vehicle number (e.g. MH12AB1234)");
                  }
 

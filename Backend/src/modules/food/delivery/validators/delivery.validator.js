@@ -64,6 +64,16 @@ const deliveryProfileUpdateSchema = z.object({
         .regex(drivingLicenseRegex, 'Invalid driving license format')
         .optional()
         .or(z.literal('')),
+    panNumber: z
+        .string()
+        .regex(panRegex, 'Invalid PAN format')
+        .optional()
+        .or(z.literal('')),
+    aadharNumber: z
+        .string()
+        .regex(aadharRegex, 'Invalid Aadhar format')
+        .optional()
+        .or(z.literal('')),
     fcmToken: z.string().optional().nullable(),
     platform: z.enum(['web', 'mobile']).optional().default('web')
 });

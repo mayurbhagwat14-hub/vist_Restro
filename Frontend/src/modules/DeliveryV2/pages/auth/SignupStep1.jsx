@@ -99,11 +99,16 @@ export default function SignupStep1() {
     }
 
     if (name === "vehicleNumber") {
-      updatedValue = updatedValue.slice(0, 10)
+      // Strip spaces/hyphens etc. so "MH 12 AB 1234" becomes "MH12AB1234"
+      updatedValue = updatedValue.replace(/[^A-Z0-9]/g, "").slice(0, 11)
     }
 
     if (name === "drivingLicenseNumber") {
       updatedValue = updatedValue.replace(/[^A-Z0-9]/g, "").slice(0, 15)
+    }
+
+    if (name === "panNumber") {
+      updatedValue = updatedValue.replace(/[^A-Z0-9]/g, "").slice(0, 10)
     }
 
     // Restrict Aadhaar to numeric only
@@ -173,7 +178,10 @@ export default function SignupStep1() {
 
     if (!formData.vehicleNumber.trim()) {
       newErrors.vehicleNumber = "Vehicle number is required"
-    } else if (!/^[A-Z]{2}[0-9]{1,2}[A-Z]{1,2}[0-9]{4}$/.test(formData.vehicleNumber)) {
+    } else if (
+      !/^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$/.test(formData.vehicleNumber) &&
+      !/^[0-9]{2}BH[0-9]{4}[A-Z]{1,2}$/.test(formData.vehicleNumber)
+    ) {
       newErrors.vehicleNumber = "Invalid Indian vehicle number format (e.g., MH12AB1234)"
     }
 
@@ -381,7 +389,8 @@ export default function SignupStep1() {
               name="vehicleNumber"
               value={formData.vehicleNumber}
               onChange={handleChange}
-              maxLength={10}
+              autoCapitalize="characters"
+              autoComplete="off"
               className={`w-full px-4 py-3 border rounded-2xl bg-white focus:outline-none focus:ring-2 focus:ring-[#6E3B13]/25 focus:border-[#6E3B13] ${errors.vehicleNumber ? "border-red-500" : "border-[#E5DDD0]"
                 }`}
               placeholder="e.g., MH12AB1234"
