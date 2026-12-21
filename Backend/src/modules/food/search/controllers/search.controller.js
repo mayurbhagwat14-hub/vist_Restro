@@ -76,26 +76,40 @@ export const listPublicFoodsController = async (req, res, next) => {
             });
         }
 
-        // Handle category name/slug (e.g. "thali", "burger")
+        // Handle category name/slug (e.g. "thali", "burger", "rice-biryani")
         if (category) {
-            const catTerm = String(category).trim().replace(/-/g, ' ');
+            const rawCat = String(category).trim().toLowerCase();
+            const catTerm = rawCat.replace(/-/g, ' ');
             if (catTerm && catTerm !== 'all') {
                 const matchingCats = await FoodCategory.find({
                     $or: [
                         { name: { $regex: new RegExp(`^${catTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
-                        { slug: String(category).trim().toLowerCase() }
+                        { slug: rawCat }
                     ]
                 }).select('_id').lean();
-                matchingCats.forEach(c => catIds.push(c._id));
+                if (matchingCats.length > 0) {
+                    matchingCats.forEach(c => catIds.push(c._id));
+                } else {
+                    const allCats = await FoodCategory.find({}).select('_id name').lean();
+                    allCats.forEach(c => {
+                        const slugifiedName = String(c.name || '')
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]+/g, '-')
+                            .replace(/(^-|-$)/g, '');
+                        if (slugifiedName === rawCat) {
+                            catIds.push(c._id);
+                        }
+                    });
+                }
             }
         }
 
         if (catIds.length > 0) {
             filter.categoryId = { $in: catIds };
         } else if (category && String(category).trim().toLowerCase() !== 'all') {
-            // Fallback matching by categoryName field
+            // Exact fallback matching by categoryName field (avoid pulling unrelated categories)
             const catTerm = String(category).trim().replace(/-/g, ' ');
-            filter.categoryName = { $regex: new RegExp(catTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') };
+            filter.categoryName = { $regex: new RegExp(`^${catTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') };
         }
 
         if (isVeg === 'true') {

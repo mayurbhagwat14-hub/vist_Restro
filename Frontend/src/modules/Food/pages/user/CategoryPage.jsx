@@ -113,14 +113,14 @@ export default function CategoryPage() {
   const matchesCategoryText = (value, keywords) => {
     const normalizedValue = normalizeCategoryToken(value)
     if (!normalizedValue) return false
+    const valueSlug = slugify(normalizedValue)
 
     return keywords.some((keyword) => {
       const normalizedKeyword = normalizeCategoryToken(keyword)
       if (!normalizedKeyword) return false
       return (
         normalizedValue === normalizedKeyword ||
-        normalizedValue.includes(normalizedKeyword) ||
-        slugify(normalizedValue) === slugify(normalizedKeyword)
+        valueSlug === slugify(normalizedKeyword)
       )
     })
   }
@@ -186,6 +186,12 @@ export default function CategoryPage() {
         const params = { limit: 1000 }
         if (cacheKey && cacheKey !== 'all') {
           params.category = cacheKey
+          const matchedCategory = categories.find(
+            (cat) => cat.slug === cacheKey || cat.id === cacheKey
+          )
+          if (matchedCategory?.mongoId) {
+            params.categoryId = matchedCategory.mongoId
+          }
         }
         if (zoneId) {
           params.zoneId = zoneId
@@ -218,6 +224,7 @@ export default function CategoryPage() {
 
     void (async () => {
       setLoadingFoods(true)
+      setApprovedFoodsData([])
       try {
         const foods = await fetchApprovedFoods(selectedCategory, foodRefreshKey > 0)
         if (!cancelled) {
@@ -363,11 +370,7 @@ export default function CategoryPage() {
           return true
         }
 
-        const foodName = String(food?.name || "").toLowerCase()
-        return (
-          matchesCategoryText(categoryName, keywords) ||
-          matchesCategoryText(foodName, keywords)
-        )
+        return matchesCategoryText(categoryName, keywords)
       })
       .map((food, index) => {
         const restaurantId = String(food?.restaurantId || "").trim()
@@ -678,16 +681,12 @@ export default function CategoryPage() {
 
           setCategories(transformedCategories)
 
-          // Generate category keywords dynamically from category names
-          // Key by slugified name (same as id/slug above) so getCategoryKeywords() always hits
+          // Generate category keywords from exact category name and slug (do NOT split into generic words)
           const keywordsMap = {}
           categoriesArray.forEach((cat) => {
             const slug = cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-            const categoryName = cat.name.toLowerCase()
-
-            // Generate keywords from category name
-            const words = categoryName.split(/[\s-]+/).filter(w => w.length > 0)
-            keywordsMap[slug] = [categoryName, ...words]
+            const categoryName = cat.name.toLowerCase().trim()
+            keywordsMap[slug] = [categoryName, slug]
           })
 
           setCategoryKeywords(keywordsMap)
@@ -757,13 +756,9 @@ export default function CategoryPage() {
 
       if (section.items && Array.isArray(section.items)) {
         for (const item of section.items) {
-          const itemNameLower = (item.name || '').toLowerCase()
           const itemCategoryLower = (item.categoryName || item.category || '').toLowerCase()
 
-          if (
-            matchesCategoryText(itemNameLower, keywords) ||
-            matchesCategoryText(itemCategoryLower, keywords)
-          ) {
+          if (matchesCategoryText(itemCategoryLower, keywords)) {
             return true
           }
         }
@@ -779,12 +774,8 @@ export default function CategoryPage() {
 
           const subItems = Array.isArray(subsection?.items) ? subsection.items : []
           for (const item of subItems) {
-            const itemNameLower = (item?.name || "").toLowerCase()
             const itemCategoryLower = (item?.categoryName || item?.category || "").toLowerCase()
-            if (
-              matchesCategoryText(itemNameLower, keywords) ||
-              matchesCategoryText(itemCategoryLower, keywords)
-            ) {
+            if (matchesCategoryText(itemCategoryLower, keywords)) {
               return true
             }
           }
@@ -817,12 +808,10 @@ export default function CategoryPage() {
       if (section.items && Array.isArray(section.items)) {
         for (const item of section.items) {
           if (!item) continue
-          const itemNameLower = (item.name || '').toLowerCase()
           const itemCategoryLower = (item.categoryName || item.category || '').toLowerCase()
 
           const itemMatches =
             isAll ||
-            matchesCategoryText(itemNameLower, keywords) ||
             matchesCategoryText(itemCategoryLower, keywords)
 
           // If the section name matches the category, include all items in it.
@@ -857,10 +846,9 @@ export default function CategoryPage() {
           const subItems = Array.isArray(subsection?.items) ? subsection.items : []
 
           for (const item of subItems) {
-            const itemNameLower = (item?.name || "").toLowerCase()
             const itemCategoryLower = (item?.categoryName || item?.category || "").toLowerCase()
             const itemMatches =
-              matchesCategoryText(itemNameLower, keywords) ||
+              isAll ||
               matchesCategoryText(itemCategoryLower, keywords)
 
             if (sectionMatches || subsectionMatches || itemMatches) {
