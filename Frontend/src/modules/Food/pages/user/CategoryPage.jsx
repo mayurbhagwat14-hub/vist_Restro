@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect, startTransition, useDeferredValue
 import { useParams, Link, useNavigate } from "react-router-dom"
 import { createPortal } from "react-dom"
 import { motion, AnimatePresence } from "framer-motion"
-import { ArrowLeft, Star, Clock, Search, SlidersHorizontal, ChevronDown, Bookmark, BadgePercent, MapPin, ArrowDownUp, Timer, IndianRupee, UtensilsCrossed, ShieldCheck, X, Loader2, Grid2x2, AlertCircle } from "lucide-react"
+import { ArrowLeft, Star, Clock, Search, SlidersHorizontal, ChevronDown, Bookmark, BadgePercent, MapPin, ArrowDownUp, Timer, IndianRupee, UtensilsCrossed, ShieldCheck, X, Loader2, Grid2x2, AlertCircle, Users } from "lucide-react"
 import { Card, CardContent } from "@food/components/ui/card"
 import { Button } from "@food/components/ui/button"
 import { Input } from "@food/components/ui/input"
@@ -833,6 +833,7 @@ export default function CategoryPage() {
               originalPrice: originalPrice,
               itemId: item._id || item.id || `${item.name}-${finalPrice}`,
               foodType: item.foodType, // Include foodType for vegMode filtering
+              serves: item.serves || "",
             })
           }
         }
@@ -869,6 +870,7 @@ export default function CategoryPage() {
                 originalPrice: originalPrice,
                 itemId: item?._id || item?.id || `${item?.name}-${finalPrice}`,
                 foodType: item?.foodType,
+                serves: item?.serves || "",
               })
             }
           }
@@ -1436,6 +1438,7 @@ export default function CategoryPage() {
           originalPrice: Number(food.originalPrice || food.price || 0),
           image: normalizeImageUrl(food.image),
           foodType: food.foodType || 'Non-Veg',
+          serves: food.serves || '',
           description: food.description || '',
           restaurantName: restName,
           restaurantSlug: restSlug,
@@ -1845,8 +1848,8 @@ export default function CategoryPage() {
                             {food.name}
                           </h3>
 
-                          {/* Price & Delivery Time */}
-                          <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-gray-850 dark:text-gray-200 mb-1.5">
+                          {/* Price & Delivery Time & Serves */}
+                          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-semibold text-gray-850 dark:text-gray-200 mb-1.5">
                             <span>₹{food.price}</span>
                             {food.originalPrice > food.price && (
                               <span className="text-xs text-gray-400 line-through font-normal">₹{food.originalPrice}</span>
@@ -1855,6 +1858,11 @@ export default function CategoryPage() {
                             {food.restaurant?.deliveryTime && (
                               <span className="text-xs text-gray-500 dark:text-gray-400 font-normal inline-flex items-center gap-1">
                                 <Clock className="w-3.5 h-3.5" /> {food.restaurant.deliveryTime}
+                              </span>
+                            )}
+                            {food.serves && String(food.serves).trim() && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5C381E] dark:text-amber-300 bg-[#FAF5ED] dark:bg-amber-950/30 border border-[#E8DEC8] dark:border-amber-900/40 px-2 py-0.5 rounded-full">
+                                <Users className="w-3 h-3" /> {String(food.serves).trim()}
                               </span>
                             )}
                           </div>

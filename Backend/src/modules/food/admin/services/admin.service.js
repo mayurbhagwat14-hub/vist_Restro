@@ -3464,6 +3464,7 @@ export async function getFoods(query) {
         foodType: f.foodType || 'Non-Veg',
         isAvailable: f.isAvailable !== false,
         preparationTime: f.preparationTime || '',
+        serves: f.serves || '',
         approvalStatus: f.approvalStatus || 'approved',
         quantity: f.quantity || 0,
         zoneId: f.zoneId || null,
@@ -3598,6 +3599,7 @@ export async function createFood(body) {
         foodType,
         isAvailable: body.isAvailable !== false,
         preparationTime: typeof body.preparationTime === 'string' ? body.preparationTime.trim() : '',
+        serves: typeof body.serves === 'string' ? body.serves.trim() : '',
         quantity: body.quantity !== undefined ? Number(body.quantity) : 0,
         zoneId: restaurant.zoneId || null,
         approvalStatus: 'approved'
@@ -3651,6 +3653,7 @@ export async function updateFood(id, body) {
     if (body.foodType !== undefined) doc.foodType = targetFoodType;
     if (body.isAvailable !== undefined) doc.isAvailable = body.isAvailable !== false;
     if (body.preparationTime !== undefined) doc.preparationTime = String(body.preparationTime || '').trim();
+    if (body.serves !== undefined) doc.serves = String(body.serves || '').trim();
     if (body.quantity !== undefined) doc.quantity = Number(body.quantity);
 
     // Sync zoneId with parent restaurant

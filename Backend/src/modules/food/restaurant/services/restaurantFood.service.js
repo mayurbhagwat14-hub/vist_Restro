@@ -246,6 +246,7 @@ export async function createRestaurantFood(restaurantId, body = {}) {
     const isAvailable = body.isAvailable !== false;
     const foodType = normalizeFoodType(body.foodType);
     const preparationTime = toStr(body.preparationTime);
+    const serves = toStr(body.serves);
     const { categoryObjectId, categoryName } = await resolveCategoryForRestaurant(context, { ...body, foodType });
 
     const doc = await FoodItem.create({
@@ -264,6 +265,7 @@ export async function createRestaurantFood(restaurantId, body = {}) {
         foodType,
         isAvailable,
         preparationTime,
+        serves,
         approvalStatus: 'approved',
         requestedAt: new Date(),
         approvedAt: new Date()
@@ -316,6 +318,7 @@ export async function updateRestaurantFood(restaurantId, foodId, body = {}) {
     Object.assign(update, getUpdatedFoodPricing(existing, body));
     if (body.isAvailable !== undefined) update.isAvailable = body.isAvailable !== false;
     if (body.preparationTime !== undefined) update.preparationTime = toStr(body.preparationTime);
+    if (body.serves !== undefined) update.serves = toStr(body.serves);
 
     const targetFoodType = body.foodType !== undefined ? normalizeFoodType(body.foodType) : normalizeFoodType(existing.foodType);
     if (body.foodType !== undefined) update.foodType = targetFoodType;
@@ -417,6 +420,7 @@ export async function bulkCreateFood(restaurantId, items = []) {
                 foodType,
                 isAvailable: item.isAvailable !== false,
                 preparationTime: toStr(item.preparationTime),
+                serves: toStr(item.serves),
                 approvalStatus: 'approved',
                 requestedAt: new Date(),
                 approvedAt: new Date()

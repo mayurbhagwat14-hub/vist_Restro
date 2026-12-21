@@ -44,6 +44,7 @@ const createFoodForm = () => ({
   foodType: "Non-Veg",
   isAvailable: true,
   preparationTime: lastSelectedTimingForAdd,
+  serves: "",
   zoneId: "global",
 })
 
@@ -253,6 +254,7 @@ export default function FoodsList() {
           approvalStatus: f.approvalStatus || "approved",
           description: f.description || "",
           preparationTime: f.preparationTime || "",
+          serves: f.serves || "",
           isAvailable: f.isAvailable !== false,
           zoneId: f.zoneId || null,
           createdAt: f.createdAt,
@@ -411,6 +413,7 @@ export default function FoodsList() {
       foodType: String(food.foodType || "Non-Veg"),
       isAvailable: food.isAvailable !== false,
       preparationTime: String(food.preparationTime || ""),
+      serves: String(food.serves || ""),
     })
     setSelectedImageFile(null)
     setImagePreviewUrl(String(food.image || ""))
@@ -565,6 +568,7 @@ export default function FoodsList() {
         foodType: foodForm.foodType === "Veg" ? "Veg" : "Non-Veg",
         isAvailable: foodForm.isAvailable !== false,
         preparationTime: String(foodForm.preparationTime || "").trim(),
+        serves: String(foodForm.serves || "").trim(),
       }
 
       if (foodFormMode === "edit") {
@@ -1209,6 +1213,29 @@ export default function FoodsList() {
                     <option value="20-25 mins">20-25 mins</option>
                     <option value="25-35 mins">25-35 mins</option>
                     <option value="35-45 mins">35-45 mins</option>
+                  </select>
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Serves (Members)</label>
+                <div className="relative">
+                  <select
+                    value={foodForm.serves}
+                    onChange={(e) => setFoodForm((prev) => ({ ...prev, serves: e.target.value }))}
+                    className="w-full px-3 py-2.5 pr-10 border border-slate-300 rounded-lg text-sm bg-white appearance-none dark:bg-slate-800 dark:border-slate-700 dark:text-white"
+                  >
+                    <option value="">Select serves</option>
+                    <option value="Serves 1">Serves 1</option>
+                    <option value="Serves 2">Serves 2</option>
+                    <option value="Serves 3">Serves 3</option>
+                    <option value="Serves 4">Serves 4</option>
+                    <option value="Serves 5">Serves 5</option>
+                    <option value="Serves 6">Serves 6</option>
+                    <option value="Serves 1-2">Serves 1-2</option>
+                    <option value="Serves 2-3">Serves 2-3</option>
+                    <option value="Serves 3-4">Serves 3-4</option>
+                    <option value="Serves 4-6">Serves 4-6</option>
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
                 </div>

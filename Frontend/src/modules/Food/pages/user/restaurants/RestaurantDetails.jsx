@@ -2547,13 +2547,20 @@ function RestaurantDetailsContent() {
                                 </div>
                               )}
 
-                              <div className="flex items-center gap-3 mt-1">
+                              <div className="flex flex-wrap items-center gap-2 mt-1">
                                 <p className="font-semibold text-gray-900 dark:text-white">{getFoodPriceLabel(item)}</p>
                                 {/* Preparation Time - Show if available */}
                                 {item.preparationTime && String(item.preparationTime).trim() && (
                                   <div className="flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">
                                     <Clock size={12} className="text-gray-500" />
                                     <span>{String(item.preparationTime).trim()}</span>
+                                  </div>
+                                )}
+                                {/* Serves - Show if available */}
+                                {item.serves && String(item.serves).trim() && (
+                                  <div className="flex items-center gap-1 text-xs font-medium text-[#5C381E] dark:text-amber-300 bg-[#FAF5ED] dark:bg-amber-950/30 border border-[#E8DEC8] dark:border-amber-900/40 px-2 py-0.5 rounded-full">
+                                    <Users size={11} />
+                                    <span>{String(item.serves).trim()}</span>
                                   </div>
                                 )}
                               </div>
@@ -2782,13 +2789,20 @@ function RestaurantDetailsContent() {
                                           </div>
                                         )}
 
-                                        <div className="flex items-center gap-3 mt-1">
+                                        <div className="flex flex-wrap items-center gap-2 mt-1">
                                           <p className="font-semibold text-gray-900 dark:text-white">{getFoodPriceLabel(item)}</p>
                                           {/* Preparation Time - Show if available */}
                                           {item.preparationTime && String(item.preparationTime).trim() && (
                                             <div className="flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">
                                               <Clock size={12} className="text-gray-500" />
                                               <span>{String(item.preparationTime).trim()}</span>
+                                            </div>
+                                          )}
+                                          {/* Serves - Show if available */}
+                                          {item.serves && String(item.serves).trim() && (
+                                            <div className="flex items-center gap-1 text-xs font-medium text-[#5C381E] dark:text-amber-300 bg-[#FAF5ED] dark:bg-amber-950/30 border border-[#E8DEC8] dark:border-amber-900/40 px-2 py-0.5 rounded-full">
+                                              <Users size={11} />
+                                              <span>{String(item.serves).trim()}</span>
                                             </div>
                                           )}
                                         </div>
@@ -3569,9 +3583,26 @@ function RestaurantDetailsContent() {
                     </div>
 
                     {/* Description */}
-                    <p className="text-sm text-gray-600 dark:text-gray-400 mb-4 leading-relaxed">
+                    <p className="text-sm text-gray-600 dark:text-gray-400 mb-3 leading-relaxed">
                       {selectedItem.description}
                     </p>
+
+                    {(selectedItem.preparationTime || selectedItem.serves) && (
+                      <div className="flex flex-wrap items-center gap-2 mb-4">
+                        {selectedItem.preparationTime && String(selectedItem.preparationTime).trim() && (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 px-2.5 py-1 rounded-full">
+                            <Clock size={12} className="text-gray-500" />
+                            {String(selectedItem.preparationTime).trim()}
+                          </span>
+                        )}
+                        {selectedItem.serves && String(selectedItem.serves).trim() && (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C381E] dark:text-amber-300 bg-[#FAF5ED] dark:bg-amber-950/30 border border-[#E8DEC8] dark:border-amber-900/40 px-2.5 py-1 rounded-full">
+                            <Users size={12} />
+                            {String(selectedItem.serves).trim()}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {selectedItem.isAvailable === false && (
                       <div className="mt-2 mb-4 flex items-center gap-2 text-xs font-bold">

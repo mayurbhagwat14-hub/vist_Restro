@@ -176,6 +176,7 @@ export const listPublicFoodsController = async (req, res, next) => {
                 isAvailable: f.isAvailable !== false,
                 approvalStatus: f.approvalStatus || 'approved',
                 preparationTime: f.preparationTime || '',
+                serves: f.serves || '',
                 quantity: f.quantity || 0,
                 variants: f.variants || []
             };

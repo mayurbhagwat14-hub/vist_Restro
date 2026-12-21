@@ -24,6 +24,7 @@ const foodSchema = new mongoose.Schema(
         isAvailable: { type: Boolean, default: true, index: true },
         isRecommended: { type: Boolean, default: false, index: true },
         preparationTime: { type: String, trim: true, default: '' },
+        serves: { type: String, trim: true, default: '' },
         quantity: { type: Number, default: 0 },
         approvalStatus: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'approved', index: true }
     },
