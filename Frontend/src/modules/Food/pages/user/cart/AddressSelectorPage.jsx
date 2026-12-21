@@ -10,6 +10,7 @@ import { useProfile } from "@food/context/ProfileContext"
 import { toast } from "sonner"
 import { locationAPI, userAPI } from "@food/api"
 import { getGoogleMapsLoader } from "@food/utils/googleMapsLoader"
+import { searchAddressSuggestions } from "@food/utils/addressAutocomplete"
 import AnimatedPage from "@food/components/user/AnimatedPage"
 import useAppBackNavigation from "@food/hooks/useAppBackNavigation"
 import { isModuleAuthenticated } from "@food/utils/auth"
@@ -265,67 +266,15 @@ export default function AddressSelectorPage() {
           return
         }
 
-        const viewboxParam =
-          Number.isFinite(refLat) && Number.isFinite(refLng)
-            ? `&viewbox=${(refLng - 0.35).toFixed(4)},${(refLat + 0.35).toFixed(4)},${(refLng + 0.35).toFixed(4)},${(refLat - 0.35).toFixed(4)}`
-            : ""
-        const userCity = String(location?.city || "").trim()
-        const needsCityQuery =
-          userCity &&
-          !q.toLowerCase().includes(userCity.toLowerCase())
-
-        const primaryUrl =
-          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=12` +
-          `&countrycodes=in${viewboxParam}&q=${encodeURIComponent(q)}`
-
-        const fetches = [
-          fetch(primaryUrl, { headers: { Accept: "application/json" } }).then((r) => r.json()).catch(() => []),
-        ]
-        if (needsCityQuery) {
-          const cityUrl =
-            `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=8` +
-            `&countrycodes=in${viewboxParam}&q=${encodeURIComponent(`${q}, ${userCity}`)}`
-          fetches.push(
-            fetch(cityUrl, { headers: { Accept: "application/json" } }).then((r) => r.json()).catch(() => []),
-          )
-        }
-
-        const results = await Promise.all(fetches)
-        if (cancelled) return
-
-        const combined = results.flat().filter(Boolean)
-        const dedupedMap = new Map()
-        combined.forEach((result) => {
-          const key = String(result.place_id || result.osm_id || `${result.lat},${result.lon}`)
-          if (!dedupedMap.has(key)) dedupedMap.set(key, result)
+        const suggestions = await searchAddressSuggestions({
+          query: q,
+          lat: refLat,
+          lng: refLng,
+          city: location?.city || "",
+          state: location?.state || "",
+          limit: 6,
         })
-
-        const suggestions = Array.from(dedupedMap.values())
-          .map((result) => ({
-            id: `n-${result.place_id || result.osm_id}`,
-            display: result.display_name || "",
-            lat: Number(result.lat),
-            lng: Number(result.lon),
-            address: result.address || {},
-            source: "nominatim",
-          }))
-          .filter(
-            (result) => Number.isFinite(result.lat) && Number.isFinite(result.lng),
-          )
-          .map((result) => ({
-            ...result,
-            distanceMeters: calculateDistance(
-              refLat,
-              refLng,
-              result.lat,
-              result.lng,
-            ),
-          }))
-          .sort(
-            (a, b) =>
-              (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity),
-          )
-          .slice(0, 6)
+        if (cancelled) return
 
         setKeywordAddressSuggestions(suggestions)
       } catch (e) {

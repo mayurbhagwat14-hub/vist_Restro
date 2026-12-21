@@ -9,6 +9,7 @@ import { useProfile } from "@food/context/ProfileContext"
 import { toast } from "sonner"
 import { locationAPI, userAPI } from "@food/api"
 import { getGoogleMapsLoader } from "@food/utils/googleMapsLoader"
+import { searchAddressSuggestions } from "@food/utils/addressAutocomplete"
 const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
 const debugError = (...args) => {}
@@ -142,68 +143,32 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     }
 
     let cancelled = false
+    const controller = new AbortController()
     const t = setTimeout(async () => {
       try {
         setIsKeywordSearching(true)
-        // Reference point for "nearest" sorting & city bias.
         const refLat = Number.isFinite(location?.latitude)
           ? Number(location.latitude)
-          : (Number.isFinite(mapPosition?.[0]) ? Number(mapPosition[0]) : null)
+          : (Number.isFinite(mapPosition?.[0]) && Math.abs(mapPosition[0] - 20.5937) > 0.1
+              ? Number(mapPosition[0])
+              : null)
         const refLng = Number.isFinite(location?.longitude)
           ? Number(location.longitude)
-          : (Number.isFinite(mapPosition?.[1]) ? Number(mapPosition[1]) : null)
+          : (Number.isFinite(mapPosition?.[1]) && Math.abs(mapPosition[1] - 78.9629) > 0.1
+              ? Number(mapPosition[1])
+              : null)
 
-        const viewboxParam =
-          Number.isFinite(refLat) && Number.isFinite(refLng)
-            ? `&viewbox=${(refLng - 0.35).toFixed(4)},${(refLat + 0.35).toFixed(4)},${(refLng + 0.35).toFixed(4)},${(refLat - 0.35).toFixed(4)}`
-            : ""
-
-        const userCity = String(location?.city || "").trim()
-        const needsCityQuery =
-          userCity &&
-          !q.toLowerCase().includes(userCity.toLowerCase())
-
-        const primaryUrl =
-          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=12&countrycodes=in${viewboxParam}&q=${encodeURIComponent(q)}`
-
-        const fetches = [
-          fetch(primaryUrl, { headers: { Accept: "application/json" } }).then((r) => r.json()).catch(() => []),
-        ]
-        if (needsCityQuery) {
-          const cityUrl =
-            `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=8&countrycodes=in${viewboxParam}&q=${encodeURIComponent(`${q}, ${userCity}`)}`
-          fetches.push(
-            fetch(cityUrl, { headers: { Accept: "application/json" } }).then((r) => r.json()).catch(() => []),
-          )
-        }
-
-        const results = await Promise.all(fetches)
-        if (cancelled) return
-
-        const combined = results.flat().filter(Boolean)
-        const dedupedMap = new Map()
-        combined.forEach((r) => {
-          const key = String(r.place_id || r.osm_id || `${r.lat},${r.lon}`)
-          if (!dedupedMap.has(key)) dedupedMap.set(key, r)
+        const suggestions = await searchAddressSuggestions({
+          query: q,
+          lat: refLat,
+          lng: refLng,
+          city: location?.city || "",
+          state: location?.state || "",
+          limit: 6,
+          signal: controller.signal,
         })
-
-        const mapped = Array.from(dedupedMap.values()).map((r) => ({
-          id: r.place_id || r.osm_id || `${r.lat},${r.lon}`,
-          display: r.display_name || "",
-          lat: Number(r.lat),
-          lng: Number(r.lon),
-          address: r.address || {},
-        }))
-        const withDistance = mapped
-          .filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lng))
-          .map((x) => ({
-            ...x,
-            distanceMeters: calculateDistance(refLat, refLng, x.lat, x.lng),
-          }))
-          .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity))
-          .slice(0, 6)
-
-        setKeywordAddressSuggestions(withDistance)
+        if (cancelled) return
+        setKeywordAddressSuggestions(suggestions)
       } catch (e) {
         if (!cancelled) setKeywordAddressSuggestions([])
       } finally {
@@ -213,6 +178,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
 
     return () => {
       cancelled = true
+      controller.abort()
       clearTimeout(t)
     }
   }, [
@@ -221,6 +187,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     location?.latitude,
     location?.longitude,
     location?.city,
+    location?.state,
     mapPosition,
     ENABLE_NOMINATIM_SEARCH,
   ])
