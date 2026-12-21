@@ -69,6 +69,12 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   })
   const [loadingAddress, setLoadingAddress] = useState(false)
   const [mapLoading, setMapLoading] = useState(false)
+  const [viewportMetrics, setViewportMetrics] = useState({
+    height: null,
+    offsetTop: 0,
+    keyboardOpen: false,
+  })
+  const formScrollRef = useRef(null)
   const mapContainerRef = useRef(null)
   const googleMapRef = useRef(null) // Google Maps instance
   const greenMarkerRef = useRef(null) // Green marker for address selection
@@ -2301,12 +2307,100 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     }
   }
 
+  // Track visualViewport height & keyboard state on mobile (iOS + Android)
+  useEffect(() => {
+    if (!showAddressForm || typeof window === "undefined") return
+
+    const updateMetrics = () => {
+      const vv = window.visualViewport
+      if (vv) {
+        const shrink = Math.max(0, window.innerHeight - vv.height)
+        const isInputFocused =
+          document.activeElement &&
+          (document.activeElement.tagName === "INPUT" ||
+            document.activeElement.tagName === "TEXTAREA")
+        setViewportMetrics({
+          height: vv.height,
+          offsetTop: vv.offsetTop || 0,
+          keyboardOpen: shrink > 100 || Boolean(isInputFocused),
+        })
+      } else {
+        const isInputFocused =
+          document.activeElement &&
+          (document.activeElement.tagName === "INPUT" ||
+            document.activeElement.tagName === "TEXTAREA")
+        setViewportMetrics({
+          height: null,
+          offsetTop: 0,
+          keyboardOpen: Boolean(isInputFocused),
+        })
+      }
+    }
+
+    const handleFocusIn = (e) => {
+      const tag = e.target?.tagName
+      if (tag === "INPUT" || tag === "TEXTAREA") {
+        setViewportMetrics((prev) => ({ ...prev, keyboardOpen: true }))
+        setTimeout(updateMetrics, 120)
+        setTimeout(updateMetrics, 320)
+      }
+    }
+
+    const handleFocusOut = () => {
+      setTimeout(() => {
+        const activeTag = document.activeElement?.tagName
+        if (activeTag !== "INPUT" && activeTag !== "TEXTAREA") {
+          updateMetrics()
+        }
+      }, 150)
+    }
+
+    updateMetrics()
+    const vv = window.visualViewport
+    vv?.addEventListener("resize", updateMetrics)
+    vv?.addEventListener("scroll", updateMetrics)
+    document.addEventListener("focusin", handleFocusIn)
+    document.addEventListener("focusout", handleFocusOut)
+
+    return () => {
+      vv?.removeEventListener("resize", updateMetrics)
+      vv?.removeEventListener("scroll", updateMetrics)
+      document.removeEventListener("focusin", handleFocusIn)
+      document.removeEventListener("focusout", handleFocusOut)
+    }
+  }, [showAddressForm])
+
+  const handleFieldFocus = (e) => {
+    const targetEl = e?.currentTarget
+    if (!targetEl) return
+    const scrollIntoPlace = () => {
+      try {
+        targetEl.scrollIntoView({ behavior: "smooth", block: "center" })
+      } catch {}
+    }
+    setTimeout(scrollIntoPlace, 140)
+    setTimeout(scrollIntoPlace, 340)
+  }
+
   if (!isOpen) return null
 
   // If showing address form, render full-screen address form
   if (showAddressForm) {
+    const isKeyboardOpen = viewportMetrics.keyboardOpen
+    const containerStyle = viewportMetrics.height
+      ? {
+          top: `${viewportMetrics.offsetTop}px`,
+          height: `${viewportMetrics.height}px`,
+          maxHeight: `${viewportMetrics.height}px`,
+        }
+      : undefined
+
     return (
-      <div key="map-view" className="fixed inset-0 z-[10000] bg-white dark:bg-[#0a0a0a] flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden">
+      <div
+        key="map-view"
+        style={containerStyle}
+        className="fixed left-0 right-0 top-0 bottom-0 z-[10000] bg-white dark:bg-[#0a0a0a] flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden"
+      >
         {/* Header */}
         <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-b border-gray-100 dark:border-gray-800 px-4 py-3">
           <div className="flex items-center gap-4">
@@ -2325,8 +2419,15 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
           </div>
         </div>
 
-        {/* Map Section - Google Maps */}
-        <div className="flex-shrink-0 relative" style={{ height: '35vh', minHeight: '250px' }}>
+        {/* Map Section - Google Maps (shrinks when keyboard is open so inputs stay visible) */}
+        <div
+          className="flex-shrink-0 relative transition-all duration-200"
+          style={
+            isKeyboardOpen
+              ? { height: '110px', minHeight: '110px' }
+              : { height: '35vh', minHeight: '220px' }
+          }
+        >
           {/* Google Maps Wrapper */}
           <div className="absolute inset-0 z-0 bg-gray-200 dark:bg-gray-800">
             <div
@@ -2367,21 +2468,27 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
           )}
 
           {/* Use Current Location Button */}
-          <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 z-10">
-            <Button
-              onClick={handleUseCurrentLocationForAddress}
-              disabled={mapLoading}
-              className="bg-white dark:bg-[#1a1a1a] border-2 border-green-600 text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 shadow-lg disabled:opacity-50 flex items-center gap-2 px-4 py-2"
-            >
-              <Crosshair className="h-4 w-4 text-green-600 dark:text-green-400 flex-shrink-0" strokeWidth={2.5} />
-              <span className="text-green-600 dark:text-green-400 font-medium">Use current location</span>
-            </Button>
-          </div>
+          {!isKeyboardOpen && (
+            <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 z-10">
+              <Button
+                onClick={handleUseCurrentLocationForAddress}
+                disabled={mapLoading}
+                className="bg-white dark:bg-[#1a1a1a] border-2 border-green-600 text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 shadow-lg disabled:opacity-50 flex items-center gap-2 px-4 py-2"
+              >
+                <Crosshair className="h-4 w-4 text-green-600 dark:text-green-400 flex-shrink-0" strokeWidth={2.5} />
+                <span className="text-green-600 dark:text-green-400 font-medium">Use current location</span>
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Form Section - Scrollable */}
-        <div className="flex-1 overflow-y-auto bg-white dark:bg-[#0a0a0a] min-h-0 overscroll-contain" style={{ WebkitOverflowScrolling: 'touch' }}>
-          <div className="px-4 py-4 space-y-4 pb-48">
+        <div
+          ref={formScrollRef}
+          className="flex-1 overflow-y-auto bg-white dark:bg-[#0a0a0a] min-h-0 overscroll-contain"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          <div className={`px-4 py-4 space-y-4 ${isKeyboardOpen ? 'pb-12' : 'pb-24'}`}>
             {/* Autocomplete address selection */}
             <div>
               <Label className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 block">
@@ -2391,6 +2498,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                 <Input
                   value={addressAutocompleteValue}
                   onChange={(e) => setAddressAutocompleteValue(e.target.value)}
+                  onFocus={handleFieldFocus}
                   placeholder="Type a keyword (area, street, landmark)..."
                   className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
                 />
@@ -2514,6 +2622,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                 placeholder="E.g. Floor, House no."
                 value={addressFormData.additionalDetails}
                 onChange={handleAddressFormChange}
+                onFocus={handleFieldFocus}
                 className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
               />
             </div>
@@ -2578,6 +2687,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                 placeholder="Street / Area *"
                 value={addressFormData.street}
                 onChange={handleAddressFormChange}
+                onFocus={handleFieldFocus}
                 className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
                 required
               />
@@ -2587,6 +2697,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                   placeholder="City *"
                   value={addressFormData.city}
                   onChange={handleAddressFormChange}
+                  onFocus={handleFieldFocus}
                   className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
                   required
                 />
@@ -2595,6 +2706,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                   placeholder="State *"
                   value={addressFormData.state}
                   onChange={handleAddressFormChange}
+                  onFocus={handleFieldFocus}
                   className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
                   required
                 />
@@ -2604,28 +2716,44 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                 placeholder="Pincode (optional)"
                 value={addressFormData.zipCode || ""}
                 onChange={handleAddressFormChange}
+                onFocus={handleFieldFocus}
                 className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
               />
               <p className="text-xs text-gray-500 dark:text-gray-400">
                 Tip: Use map/current location for auto-detection, or type details manually.
               </p>
+
+              {isKeyboardOpen && (
+                <form onSubmit={handleAddressFormSubmit} className="pt-2">
+                  <Button
+                    type="submit"
+                    className="w-full h-12 text-base font-semibold"
+                    style={{ backgroundColor: '#16a34a', color: 'white' }}
+                    disabled={loadingAddress}
+                  >
+                    {loadingAddress ? "Saving..." : editingAddress ? "Update address" : "Save address"}
+                  </Button>
+                </form>
+              )}
             </div>
           </div>
         </div>
 
         {/* Save Address Button */}
-        <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-t border-gray-200 dark:border-gray-800 px-4 py-4 pb-[calc(1rem+var(--app-safe-bottom))]">
-          <form onSubmit={handleAddressFormSubmit}>
-            <Button
-              type="submit"
-              className="w-full h-12 text-base font-semibold"
-              style={{ backgroundColor: '#16a34a', color: 'white' }}
-              disabled={loadingAddress}
-            >
-              {loadingAddress ? "Saving..." : editingAddress ? "Update address" : "Save address"}
-            </Button>
-          </form>
-        </div>
+        {!isKeyboardOpen && (
+          <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-t border-gray-200 dark:border-gray-800 px-4 py-4 pb-[calc(1rem+var(--app-safe-bottom))] hide-on-keyboard">
+            <form onSubmit={handleAddressFormSubmit}>
+              <Button
+                type="submit"
+                className="w-full h-12 text-base font-semibold"
+                style={{ backgroundColor: '#16a34a', color: 'white' }}
+                disabled={loadingAddress}
+              >
+                {loadingAddress ? "Saving..." : editingAddress ? "Update address" : "Save address"}
+              </Button>
+            </form>
+          </div>
+        )}
       </div>
     )
   }

@@ -85,6 +85,11 @@ export default function AddressSelectorPage() {
   const [GOOGLE_MAPS_API_KEY, setGOOGLE_MAPS_API_KEY] = useState(null)
   const [formScrollTop, setFormScrollTop] = useState(0)
   const [keyboardInset, setKeyboardInset] = useState(0)
+  const [viewportMetrics, setViewportMetrics] = useState({
+    height: null,
+    offsetTop: 0,
+    keyboardOpen: false,
+  })
   const [baseMapHeight, setBaseMapHeight] = useState(320)
   const formBodyRef = useRef(null)
   const manualFieldRefs = useRef({})
@@ -531,42 +536,16 @@ export default function AddressSelectorPage() {
   const scrollFieldIntoView = useCallback((fieldName) => {
     const el = manualFieldRefs.current?.[fieldName]
     if (!el) return
-    setTimeout(() => {
+    const doScroll = () => {
       try {
-        const scrollHost = formBodyRef.current
-        if (!scrollHost) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" })
-          return
-        }
-        const hostRect = scrollHost.getBoundingClientRect()
-        const elRect = el.getBoundingClientRect()
-        const viewportHeight =
-          typeof window !== "undefined" && window.visualViewport
-            ? window.visualViewport.height
-            : window.innerHeight
-        const safeBottom = viewportHeight - keyboardInset - 90
-        const overBy = elRect.bottom - safeBottom
-        if (overBy > 0) {
-          scrollHost.scrollTo({
-            top: scrollHost.scrollTop + overBy + 24,
-            behavior: "smooth",
-          })
-          return
-        }
-        if (elRect.top < hostRect.top + 70) {
-          const upBy = hostRect.top + 70 - elRect.top
-          scrollHost.scrollTo({
-            top: Math.max(0, scrollHost.scrollTop - upBy - 12),
-            behavior: "smooth",
-          })
-          return
-        }
         el.scrollIntoView({ behavior: "smooth", block: "center" })
       } catch {
         // Ignore scrolling errors.
       }
-    }, 120)
-  }, [keyboardInset])
+    }
+    setTimeout(doScroll, 130)
+    setTimeout(doScroll, 330)
+  }, [])
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
@@ -793,27 +772,78 @@ export default function AddressSelectorPage() {
   }, [showAddressForm])
 
   useEffect(() => {
-    if (!showAddressForm || typeof window === "undefined" || !window.visualViewport) return
+    if (!showAddressForm || typeof window === "undefined") return
     const viewport = window.visualViewport
     const updateKeyboardInset = () => {
-      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
-      setKeyboardInset(inset > 0 ? inset : 0)
+      const isInputFocused =
+        document.activeElement &&
+        (document.activeElement.tagName === "INPUT" ||
+          document.activeElement.tagName === "TEXTAREA")
+      if (viewport) {
+        const inset = Math.max(0, window.innerHeight - viewport.height - (viewport.offsetTop || 0))
+        setKeyboardInset(inset > 0 ? inset : 0)
+        setViewportMetrics({
+          height: viewport.height,
+          offsetTop: viewport.offsetTop || 0,
+          keyboardOpen: inset > 100 || Boolean(isInputFocused),
+        })
+      } else {
+        setKeyboardInset(0)
+        setViewportMetrics({
+          height: null,
+          offsetTop: 0,
+          keyboardOpen: Boolean(isInputFocused),
+        })
+      }
     }
+
+    const handleFocusIn = (e) => {
+      const tag = e.target?.tagName
+      if (tag === "INPUT" || tag === "TEXTAREA") {
+        setViewportMetrics((prev) => ({ ...prev, keyboardOpen: true }))
+        setTimeout(updateKeyboardInset, 120)
+        setTimeout(updateKeyboardInset, 320)
+      }
+    }
+
+    const handleFocusOut = () => {
+      setTimeout(() => {
+        const activeTag = document.activeElement?.tagName
+        if (activeTag !== "INPUT" && activeTag !== "TEXTAREA") {
+          updateKeyboardInset()
+        }
+      }, 150)
+    }
+
     updateKeyboardInset()
-    viewport.addEventListener("resize", updateKeyboardInset)
-    viewport.addEventListener("scroll", updateKeyboardInset)
+    viewport?.addEventListener("resize", updateKeyboardInset)
+    viewport?.addEventListener("scroll", updateKeyboardInset)
+    document.addEventListener("focusin", handleFocusIn)
+    document.addEventListener("focusout", handleFocusOut)
     return () => {
-      viewport.removeEventListener("resize", updateKeyboardInset)
-      viewport.removeEventListener("scroll", updateKeyboardInset)
+      viewport?.removeEventListener("resize", updateKeyboardInset)
+      viewport?.removeEventListener("scroll", updateKeyboardInset)
+      document.removeEventListener("focusin", handleFocusIn)
+      document.removeEventListener("focusout", handleFocusOut)
     }
   }, [showAddressForm])
 
   if (showAddressForm) {
+    const isKeyboardOpen = viewportMetrics.keyboardOpen || keyboardInset > 0
     // Shrink map while keyboard is open so the form fields stay visible
-    const mapHeight = keyboardInset > 0 ? 160 : baseMapHeight
+    const mapHeight = isKeyboardOpen ? 110 : baseMapHeight
+    const containerStyle = viewportMetrics.height
+      ? {
+          top: `${viewportMetrics.offsetTop}px`,
+          height: `${viewportMetrics.height}px`,
+          maxHeight: `${viewportMetrics.height}px`,
+        }
+      : undefined
+
     return (
       <AnimatedPage
-        className="fixed inset-0 z-50 bg-white dark:bg-[#0a0a0a] flex flex-col h-[100dvh] overflow-hidden"
+        style={containerStyle}
+        className="fixed left-0 right-0 top-0 bottom-0 z-50 bg-white dark:bg-[#0a0a0a] flex flex-col h-[100dvh] overflow-hidden"
       >
         <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-b border-gray-100 dark:border-gray-800 px-4 py-3 flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={handleCancelAddressForm} className="rounded-full">
@@ -909,14 +939,16 @@ export default function AddressSelectorPage() {
             </div>
           )}
           
-          <div className="absolute bottom-10 right-4 z-10">
-            <Button 
-                onClick={handleUseCurrentLocation} 
-                className="bg-white text-black hover:bg-gray-100 shadow-xl border border-gray-200 rounded-full h-12 px-6"
-            >
-              <Navigation className="h-4 w-4 mr-2 text-[#5C381E]" /> Use My Location
-            </Button>
-          </div>
+          {!isKeyboardOpen && (
+            <div className="absolute bottom-10 right-4 z-10">
+              <Button 
+                  onClick={handleUseCurrentLocation} 
+                  className="bg-white text-black hover:bg-gray-100 shadow-xl border border-gray-200 rounded-full h-12 px-6"
+              >
+                <Navigation className="h-4 w-4 mr-2 text-[#5C381E]" /> Use My Location
+              </Button>
+            </div>
+          )}
         </div>
 
         <div
@@ -1012,24 +1044,39 @@ export default function AddressSelectorPage() {
                  ))}
                </div>
             </div>
+
+            {isKeyboardOpen && (
+              <div className="pt-2 pb-4">
+                <Button
+                  className="w-full h-12 text-white font-bold text-lg"
+                  style={{ backgroundColor: '#5C381E' }}
+                  onClick={handleAddressFormSubmit}
+                  disabled={loadingAddress}
+                >
+                  {loadingAddress ? "Saving..." : "Save Address \u0026 Proceed"}
+                </Button>
+              </div>
+            )}
           </div>
         </div>
 
-        <div
-          className="sticky bottom-0 left-0 right-0 z-[80] flex-shrink-0 px-4 pt-3 bg-white dark:bg-[#1a1a1a] border-t dark:border-gray-800 shadow-[0_-12px_30px_rgba(0,0,0,0.12)] hide-on-keyboard"
-          style={{
-            paddingBottom: "calc(1rem + var(--app-safe-bottom, 0px))",
-          }}
-        >
-          <Button 
-            className="w-full h-12 text-white font-bold text-lg" 
-            style={{backgroundColor: '#5C381E'}}
-            onClick={handleAddressFormSubmit}
-            disabled={loadingAddress}
+        {!isKeyboardOpen && (
+          <div
+            className="sticky bottom-0 left-0 right-0 z-[80] flex-shrink-0 px-4 pt-3 bg-white dark:bg-[#1a1a1a] border-t dark:border-gray-800 shadow-[0_-12px_30px_rgba(0,0,0,0.12)] hide-on-keyboard"
+            style={{
+              paddingBottom: "calc(1rem + var(--app-safe-bottom, 0px))",
+            }}
           >
-            {loadingAddress ? "Saving..." : "Save Address \u0026 Proceed"}
-          </Button>
-        </div>
+            <Button 
+              className="w-full h-12 text-white font-bold text-lg" 
+              style={{backgroundColor: '#5C381E'}}
+              onClick={handleAddressFormSubmit}
+              disabled={loadingAddress}
+            >
+              {loadingAddress ? "Saving..." : "Save Address \u0026 Proceed"}
+            </Button>
+          </div>
+        )}
       </AnimatedPage>
     )
   }
