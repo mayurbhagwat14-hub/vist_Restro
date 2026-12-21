@@ -202,19 +202,34 @@ export default function AddressSelectorPage() {
       try {
         setIsKeywordSearching(true)
 
+        const refLat = Number.isFinite(location?.latitude)
+          ? Number(location.latitude)
+          : (Number.isFinite(mapPosition?.[0]) ? Number(mapPosition[0]) : null)
+        const refLng = Number.isFinite(location?.longitude)
+          ? Number(location.longitude)
+          : (Number.isFinite(mapPosition?.[1]) ? Number(mapPosition[1]) : null)
+
         const googleReady = await ensurePlacesServices().catch(() => false)
         if (
           googleReady &&
           placesAutocompleteServiceRef.current &&
           window.google?.maps?.places?.PlacesServiceStatus
         ) {
+          const predictionRequest = {
+            input: q,
+            componentRestrictions: { country: "in" },
+            sessionToken: placesSessionTokenRef.current || undefined,
+          }
+          if (Number.isFinite(refLat) && Number.isFinite(refLng) && window.google?.maps?.Circle) {
+            predictionRequest.locationBias = new window.google.maps.Circle({
+              center: { lat: refLat, lng: refLng },
+              radius: 30000,
+            })
+          }
+
           const predictions = await new Promise((resolve) => {
             placesAutocompleteServiceRef.current.getPlacePredictions(
-              {
-                input: q,
-                componentRestrictions: { country: "in" },
-                sessionToken: placesSessionTokenRef.current || undefined,
-              },
+              predictionRequest,
               (items, status) => {
                 const ok =
                   status === window.google.maps.places.PlacesServiceStatus.OK
@@ -250,16 +265,42 @@ export default function AddressSelectorPage() {
           return
         }
 
-        const refLat = Number.isFinite(location?.latitude) ? location.latitude : null
-        const refLng = Number.isFinite(location?.longitude) ? location.longitude : null
-        const url =
-          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6` +
-          `&countrycodes=in&q=${encodeURIComponent(q)}`
-        const response = await fetch(url, { headers: { Accept: "application/json" } })
-        const json = await response.json()
+        const viewboxParam =
+          Number.isFinite(refLat) && Number.isFinite(refLng)
+            ? `&viewbox=${(refLng - 0.35).toFixed(4)},${(refLat + 0.35).toFixed(4)},${(refLng + 0.35).toFixed(4)},${(refLat - 0.35).toFixed(4)}`
+            : ""
+        const userCity = String(location?.city || "").trim()
+        const needsCityQuery =
+          userCity &&
+          !q.toLowerCase().includes(userCity.toLowerCase())
+
+        const primaryUrl =
+          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=12` +
+          `&countrycodes=in${viewboxParam}&q=${encodeURIComponent(q)}`
+
+        const fetches = [
+          fetch(primaryUrl, { headers: { Accept: "application/json" } }).then((r) => r.json()).catch(() => []),
+        ]
+        if (needsCityQuery) {
+          const cityUrl =
+            `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=8` +
+            `&countrycodes=in${viewboxParam}&q=${encodeURIComponent(`${q}, ${userCity}`)}`
+          fetches.push(
+            fetch(cityUrl, { headers: { Accept: "application/json" } }).then((r) => r.json()).catch(() => []),
+          )
+        }
+
+        const results = await Promise.all(fetches)
         if (cancelled) return
 
-        const suggestions = (Array.isArray(json) ? json : [])
+        const combined = results.flat().filter(Boolean)
+        const dedupedMap = new Map()
+        combined.forEach((result) => {
+          const key = String(result.place_id || result.osm_id || `${result.lat},${result.lon}`)
+          if (!dedupedMap.has(key)) dedupedMap.set(key, result)
+        })
+
+        const suggestions = Array.from(dedupedMap.values())
           .map((result) => ({
             id: `n-${result.place_id || result.osm_id}`,
             display: result.display_name || "",

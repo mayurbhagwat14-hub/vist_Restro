@@ -75,6 +75,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     keyboardOpen: false,
   })
   const formScrollRef = useRef(null)
+  const suppressSuggestionFetchRef = useRef(false)
   const mapContainerRef = useRef(null)
   const googleMapRef = useRef(null) // Google Maps instance
   const greenMarkerRef = useRef(null) // Green marker for address selection
@@ -123,6 +124,11 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
 
   useEffect(() => {
     if (!showAddressForm) return
+    if (suppressSuggestionFetchRef.current) {
+      suppressSuggestionFetchRef.current = false
+      setIsKeywordSearching(false)
+      return
+    }
     const q = String(addressAutocompleteValue || "").trim()
     if (!ENABLE_NOMINATIM_SEARCH) {
       setKeywordAddressSuggestions([])
@@ -135,24 +141,53 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       return
     }
 
+    let cancelled = false
     const t = setTimeout(async () => {
       try {
         setIsKeywordSearching(true)
-        // Reference point for "nearest" sorting.
-        // Prefer currently selected map position, fallback to live location, then no bias.
-        const refLat = Number.isFinite(mapPosition?.[0]) ? Number(mapPosition[0]) : (Number.isFinite(location?.latitude) ? location.latitude : null)
-        const refLng = Number.isFinite(mapPosition?.[1]) ? Number(mapPosition[1]) : (Number.isFinite(location?.longitude) ? location.longitude : null)
+        // Reference point for "nearest" sorting & city bias.
+        const refLat = Number.isFinite(location?.latitude)
+          ? Number(location.latitude)
+          : (Number.isFinite(mapPosition?.[0]) ? Number(mapPosition[0]) : null)
+        const refLng = Number.isFinite(location?.longitude)
+          ? Number(location.longitude)
+          : (Number.isFinite(mapPosition?.[1]) ? Number(mapPosition[1]) : null)
 
-        const url =
-          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=10&q=${encodeURIComponent(q)}`
-        const res = await fetch(url, {
-          headers: {
-            Accept: "application/json",
-          },
+        const viewboxParam =
+          Number.isFinite(refLat) && Number.isFinite(refLng)
+            ? `&viewbox=${(refLng - 0.35).toFixed(4)},${(refLat + 0.35).toFixed(4)},${(refLng + 0.35).toFixed(4)},${(refLat - 0.35).toFixed(4)}`
+            : ""
+
+        const userCity = String(location?.city || "").trim()
+        const needsCityQuery =
+          userCity &&
+          !q.toLowerCase().includes(userCity.toLowerCase())
+
+        const primaryUrl =
+          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=12&countrycodes=in${viewboxParam}&q=${encodeURIComponent(q)}`
+
+        const fetches = [
+          fetch(primaryUrl, { headers: { Accept: "application/json" } }).then((r) => r.json()).catch(() => []),
+        ]
+        if (needsCityQuery) {
+          const cityUrl =
+            `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=8&countrycodes=in${viewboxParam}&q=${encodeURIComponent(`${q}, ${userCity}`)}`
+          fetches.push(
+            fetch(cityUrl, { headers: { Accept: "application/json" } }).then((r) => r.json()).catch(() => []),
+          )
+        }
+
+        const results = await Promise.all(fetches)
+        if (cancelled) return
+
+        const combined = results.flat().filter(Boolean)
+        const dedupedMap = new Map()
+        combined.forEach((r) => {
+          const key = String(r.place_id || r.osm_id || `${r.lat},${r.lon}`)
+          if (!dedupedMap.has(key)) dedupedMap.set(key, r)
         })
-        const json = await res.json()
-        const list = Array.isArray(json) ? json : []
-        const mapped = list.map((r) => ({
+
+        const mapped = Array.from(dedupedMap.values()).map((r) => ({
           id: r.place_id || r.osm_id || `${r.lat},${r.lon}`,
           display: r.display_name || "",
           lat: Number(r.lat),
@@ -166,22 +201,26 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
             distanceMeters: calculateDistance(refLat, refLng, x.lat, x.lng),
           }))
           .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity))
-          .slice(0, 4)
+          .slice(0, 6)
 
         setKeywordAddressSuggestions(withDistance)
       } catch (e) {
-        setKeywordAddressSuggestions([])
+        if (!cancelled) setKeywordAddressSuggestions([])
       } finally {
-        setIsKeywordSearching(false)
+        if (!cancelled) setIsKeywordSearching(false)
       }
     }, 350)
 
-    return () => clearTimeout(t)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
   }, [
     addressAutocompleteValue,
     showAddressForm,
     location?.latitude,
     location?.longitude,
+    location?.city,
     mapPosition,
     ENABLE_NOMINATIM_SEARCH,
   ])
@@ -2520,6 +2559,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                           const latitude = p.lat
                           const longitude = p.lng
 
+                          suppressSuggestionFetchRef.current = true
                           setAddressAutocompleteValue(p.display || "")
                           setKeywordAddressSuggestions([])
 
