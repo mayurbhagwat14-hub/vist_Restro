@@ -375,20 +375,9 @@ export default function CompleteYourMeal() {
 
       {/* Dynamic Categories */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Tag className="w-4 h-4 text-[#5C381E]" />
-            <h2 className="text-base font-bold text-slate-900">Categories ({categories.length})</h2>
-          </div>
-          {unaddedMenuCategories.length > 0 && (
-            <button
-              type="button"
-              onClick={handleAddAllMenuCategories}
-              className="text-xs font-semibold text-[#5C381E] hover:underline"
-            >
-              + Add all {unaddedMenuCategories.length} menu categories
-            </button>
-          )}
+        <div className="flex items-center gap-2">
+          <Tag className="w-4 h-4 text-[#5C381E]" />
+          <h2 className="text-base font-bold text-slate-900">Categories ({categories.length})</h2>
         </div>
 
         <form onSubmit={handleAddCategory} className="flex gap-2 max-w-md">
@@ -426,27 +415,6 @@ export default function CompleteYourMeal() {
             </span>
           ))}
         </div>
-
-        {unaddedMenuCategories.length > 0 && (
-          <div className="pt-2 border-t border-slate-100">
-            <p className="text-xs font-semibold text-slate-500 mb-2">
-              Categories from your Menu (click to add):
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {unaddedMenuCategories.map((catName) => (
-                <button
-                  key={catName}
-                  type="button"
-                  onClick={() => handleQuickAddCategory(catName)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 hover:bg-[#FAF5ED] hover:border-[#E8DEC8] text-slate-700 hover:text-[#5C381E] text-xs font-medium transition-colors"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>{catName}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Two-column: Selected Items + Food Picker */}
