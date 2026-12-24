@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from "react"
-import { ChevronLeft, ChevronRight, Plus, MapPin, MoreHorizontal, Navigation, Home, Building2, Briefcase, Phone, X, Crosshair } from "lucide-react"
+import { ChevronLeft, ChevronRight, Plus, MapPin, MoreHorizontal, Navigation, Home, Building2, Briefcase, Phone, X, Crosshair, Check } from "lucide-react"
 import { Button } from "@food/components/ui/button"
 import { Input } from "@food/components/ui/input"
 import { Label } from "@food/components/ui/label"
@@ -70,6 +70,12 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   })
   const [loadingAddress, setLoadingAddress] = useState(false)
   const [mapLoading, setMapLoading] = useState(false)
+  const [showMapPicker, setShowMapPicker] = useState(false)
+  const [useAccountDetails, setUseAccountDetails] = useState(true)
+  const [receiverName, setReceiverName] = useState("")
+  const [houseNumber, setHouseNumber] = useState("")
+  const [floorNumber, setFloorNumber] = useState("")
+  const [customSaveAs, setCustomSaveAs] = useState("")
   const [viewportMetrics, setViewportMetrics] = useState({
     height: null,
     offsetTop: 0,
@@ -464,7 +470,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       return
     }
 
-    if (!showAddressForm || !mapContainerRef.current || !GOOGLE_MAPS_API_KEY) {
+    if (!showAddressForm || !showMapPicker || !mapContainerRef.current || !GOOGLE_MAPS_API_KEY) {
       return
     }
 
@@ -763,7 +769,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         }
       }
     }
-  }, [showAddressForm, GOOGLE_MAPS_API_KEY])
+  }, [showAddressForm, showMapPicker, GOOGLE_MAPS_API_KEY])
 
   // Keep latest live location in a ref (map init reads it without re-creating the map)
   useEffect(() => {
@@ -1057,17 +1063,42 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   const handleAddAddress = () => {
     editingAddressRef.current = null
     setEditingAddress(null)
+    setShowMapPicker(false)
+    setHouseNumber("")
+    setFloorNumber("")
+    setCustomSaveAs("")
+    setUseAccountDetails(true)
+    setReceiverName(userProfile?.name || "")
     setShowAddressForm(true)
-    // Initialize form with current location data
+    // Initialize form with auto-fetched current location data
     if (location?.latitude && location?.longitude) {
       setMapPosition([location.latitude, location.longitude])
+      const autoArea =
+        location.formattedAddress ||
+        location.address ||
+        [location.area, location.city, location.state, location.postalCode || location.zipCode]
+          .filter(Boolean)
+          .join(", ")
+      if (autoArea) {
+        setCurrentAddress(autoArea)
+      }
       setAddressFormData(prev => ({
         ...prev,
         city: location.city || "",
         state: location.state || "",
-        street: location.address || location.area || "",
+        zipCode: location.postalCode || location.zipCode || "",
+        street: location.address || location.area || location.street || "",
+        additionalDetails: "",
+        label: "Home",
         phone: userProfile?.phone || "",
       }))
+      // Reverse geocode if city/state/area is incomplete
+      if (!location.city || !location.state || !autoArea) {
+        void handleMapMoveEnd(location.latitude, location.longitude)
+      }
+    } else {
+      // Trigger live GPS fetch to auto-fill Area & Building/Street
+      void handleUseCurrentLocationForAddress()
     }
   }
 
@@ -1990,9 +2021,28 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     e.preventDefault()
     let addressToSave = null
 
-    // Validate required fields (zipCode is optional)
-    if (!addressFormData.street || !addressFormData.city || !addressFormData.state) {
-      toast.error("Please fill in all required fields (Street, City, State)")
+    const trimmedHouse = String(houseNumber || "").trim()
+    const trimmedFloor = String(floorNumber || "").trim()
+    if (!trimmedHouse) {
+      toast.error("Please enter House / Flat number")
+      return
+    }
+    if (!trimmedFloor) {
+      toast.error("Please enter Floor")
+      return
+    }
+
+    const fallbackCity = String(addressFormData.city || location?.city || "").trim()
+    const fallbackState = String(addressFormData.state || location?.state || "").trim()
+    const fallbackStreet = String(
+      addressFormData.street ||
+      currentAddress ||
+      fallbackCity ||
+      ""
+    ).trim()
+
+    if (!fallbackStreet || !fallbackCity || !fallbackState) {
+      toast.error("Please select your area on the map")
       return
     }
 
@@ -2018,21 +2068,17 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         normalizedLabel = "Other" // Fallback to Other if invalid
       }
 
-      // Validate that trimmed fields are not empty
-      const trimmedStreet = addressFormData.street.trim()
-      const trimmedCity = addressFormData.city.trim()
-      const trimmedState = addressFormData.state.trim()
-
-      if (!trimmedStreet || !trimmedCity || !trimmedState) {
-        toast.error("Street, City, and State cannot be empty")
-        setLoadingAddress(false)
-        return
-      }
+      const trimmedStreet = fallbackStreet
+      const trimmedCity = fallbackCity
+      const trimmedState = fallbackState
+      const combinedDetails = [trimmedHouse, trimmedFloor]
+        .filter(Boolean)
+        .join(", ")
 
       addressToSave = {
         label: normalizedLabel,
         street: trimmedStreet,
-        additionalDetails: (addressFormData.additionalDetails || "").trim(),
+        additionalDetails: combinedDetails || (addressFormData.additionalDetails || "").trim(),
         city: trimmedCity,
         state: trimmedState,
         zipCode: (addressFormData.zipCode || "").trim(),
@@ -2272,19 +2318,29 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     const coords = address.location?.coordinates || []
     editingAddressRef.current = address
     setEditingAddress(address)
+    setShowMapPicker(false)
     if (Number.isFinite(Number(coords[1])) && Number.isFinite(Number(coords[0]))) {
       setMapPosition([Number(coords[1]), Number(coords[0])])
     }
+    const detailParts = String(address.additionalDetails || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+    setHouseNumber(detailParts[0] || "")
+    setFloorNumber(detailParts.slice(1).join(", ") || "")
+    setUseAccountDetails(true)
+    setReceiverName(userProfile?.name || "")
+    setCustomSaveAs("")
     setAddressFormData({
       street: address.street || "",
       city: address.city || "",
       state: address.state || "",
       zipCode: address.zipCode || "",
       additionalDetails: address.additionalDetails || "",
-      label: address.label === "Office" ? "Work" : (address.label || "Home"),
+      label: address.label === "Office" ? "Office" : (address.label === "Work" ? "Office" : (address.label || "Home")),
       phone: address.phone || userProfile?.phone || "",
     })
-    setCurrentAddress([address.additionalDetails, address.street, address.city, address.state].filter(Boolean).join(", "))
+    setCurrentAddress([address.street, address.city, address.state, address.zipCode].filter(Boolean).join(", "))
     setAddressAutocompleteValue("")
     setKeywordAddressSuggestions([])
     setShowAddressForm(true)
@@ -2390,7 +2446,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
 
   if (!isOpen) return null
 
-  // If showing address form, render full-screen address form
+  // If showing address form, render either Map Pin Picker or clean Location Details form
   if (showAddressForm) {
     const isKeyboardOpen = viewportMetrics.keyboardOpen
     const containerStyle = viewportMetrics.height
@@ -2401,241 +2457,317 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         }
       : undefined
 
-    return (
-      <div
-        key="map-view"
-        style={containerStyle}
-        className="fixed left-0 right-0 top-0 bottom-0 z-[10000] bg-white dark:bg-[#0a0a0a] flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden"
-      >
-        {/* Header */}
-        <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-b border-gray-100 dark:border-gray-800 px-4 py-3">
-          <div className="flex items-center gap-4">
+    const autoAreaText =
+      currentAddress ||
+      [
+        addressFormData.street,
+        addressFormData.city,
+        addressFormData.state,
+        addressFormData.zipCode,
+      ]
+        .filter(Boolean)
+        .join(", ") ||
+      "Fetching your location..."
+
+    if (showMapPicker) {
+      return (
+        <div
+          key="map-picker-view"
+          style={containerStyle}
+          className="fixed left-0 right-0 top-0 bottom-0 z-[10000] bg-white dark:bg-[#0a0a0a] flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden"
+        >
+          {/* Header */}
+          <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-b border-gray-100 dark:border-gray-800 px-4 py-3 flex items-center gap-3">
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              onClick={handleCancelAddressForm}
+              onClick={() => setShowMapPicker(false)}
               className="rounded-full hover:bg-gray-100 dark:hover:bg-gray-800"
             >
               <ChevronLeft className="h-6 w-6 text-gray-700 dark:text-gray-300" />
             </Button>
             <h1 className="text-lg font-bold text-gray-900 dark:text-white">
-              {editingAddress ? `Edit ${editingAddress.label || ""} address` : "Select delivery location"}
+              Pin delivery location
             </h1>
           </div>
-        </div>
 
-        {/* Map Section - Google Maps (shrinks when keyboard is open so inputs stay visible) */}
-        <div
-          className="flex-shrink-0 relative transition-all duration-200"
-          style={
-            isKeyboardOpen
-              ? { height: '110px', minHeight: '110px' }
-              : { height: '35vh', minHeight: '220px' }
-          }
-        >
-          {/* Google Maps Wrapper */}
-          <div className="absolute inset-0 z-0 bg-gray-200 dark:bg-gray-800">
+          {/* Full-screen Map */}
+          <div className="flex-1 relative bg-gray-200 dark:bg-gray-800 min-h-0">
             <div
               ref={mapContainerRef}
               className="w-full h-full"
-              style={{ width: '100%', height: '100%', touchAction: 'none' }}
+              style={{ width: "100%", height: "100%", touchAction: "none" }}
             />
-          </div>
 
-          {/* Drag hint */}
-          {!mapLoading && GOOGLE_MAPS_API_KEY && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-              <span className="px-3 py-1.5 rounded-full bg-black/70 text-white text-xs font-medium shadow">
-                Move the map to adjust the pin
-              </span>
-            </div>
-          )}
-
-          {/* Loading State */}
-          {mapLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-100 dark:bg-gray-900 bg-opacity-75 z-20">
-              <div className="text-center">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600 mx-auto mb-2"></div>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Loading map...</p>
+            {!mapLoading && GOOGLE_MAPS_API_KEY && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+                <span className="px-3 py-1.5 rounded-full bg-black/75 text-white text-xs font-medium shadow">
+                  Move the map to adjust the pin
+                </span>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* API Key Missing Error */}
-          {!GOOGLE_MAPS_API_KEY && !mapLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-100 dark:bg-gray-900 z-20">
-              <div className="text-center p-4">
-                <MapPin className="h-12 w-12 text-gray-400 mx-auto mb-2" />
-                <p className="text-sm text-gray-600 dark:text-gray-400">Google Maps API key not found</p>
-                <p className="text-xs text-gray-500 dark:text-gray-500 mt-1">Please set VITE_GOOGLE_MAPS_API_KEY in .env file</p>
+            {mapLoading && (
+              <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 dark:bg-gray-900/80 z-20">
+                <div className="text-center">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#5C381E] mx-auto mb-2" />
+                  <p className="text-sm text-gray-600 dark:text-gray-400">Loading map...</p>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Use Current Location Button */}
-          {!isKeyboardOpen && (
-            <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 z-10">
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10">
               <Button
+                type="button"
                 onClick={handleUseCurrentLocationForAddress}
                 disabled={mapLoading}
-                className="bg-white dark:bg-[#1a1a1a] border-2 border-green-600 text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 shadow-lg disabled:opacity-50 flex items-center gap-2 px-4 py-2"
+                className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-gray-700 text-[#5C381E] dark:text-[#C5A059] hover:bg-gray-50 shadow-lg flex items-center gap-2 px-4 py-2 rounded-full"
               >
-                <Crosshair className="h-4 w-4 text-green-600 dark:text-green-400 flex-shrink-0" strokeWidth={2.5} />
-                <span className="text-green-600 dark:text-green-400 font-medium">Use current location</span>
+                <Crosshair className="h-4 w-4 flex-shrink-0" strokeWidth={2.5} />
+                <span className="font-semibold text-sm">Use current location</span>
               </Button>
-            </div>
-          )}
-        </div>
-
-        {/* Form Section - Scrollable */}
-        <div
-          ref={formScrollRef}
-          className="flex-1 overflow-y-auto bg-white dark:bg-[#0a0a0a] min-h-0 overscroll-contain"
-          style={{ WebkitOverflowScrolling: 'touch' }}
-        >
-          <div className={`px-4 py-4 space-y-4 ${isKeyboardOpen ? 'pb-12' : 'pb-24'}`}>
-            {/* Address Details */}
-            <div>
-              <Label htmlFor="additionalDetails" className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 block">
-                Address details*
-              </Label>
-              <Input
-                id="additionalDetails"
-                name="additionalDetails"
-                placeholder="E.g. Floor, House no."
-                value={addressFormData.additionalDetails}
-                onChange={handleAddressFormChange}
-                onFocus={handleFieldFocus}
-                className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
-              />
-            </div>
-
-            {/* Receiver Details */}
-            <div className="mb-6">
-              <Label className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 block">
-                Receiver details for this address
-              </Label>
-              <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-gray-700 rounded-lg p-3 flex items-center gap-3">
-                <Phone className="h-5 w-5 text-gray-600 dark:text-gray-400 flex-shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 dark:text-white">
-                    {userProfile?.name || "User"}, {addressFormData.phone || userProfile?.phone || "Add phone"}
-                  </p>
-                </div>
-                <ChevronRight className="h-5 w-5 text-gray-400 flex-shrink-0" />
-              </div>
-            </div>
-
-            {/* Save Address As */}
-            <div>
-              <Label className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 block">
-                Save address as
-              </Label>
-              <div className="flex gap-2">
-                {["Home", "Work", "Other"].map((label) => (
-                  <Button
-                    key={label}
-                    type="button"
-                    onClick={() => setAddressFormData(prev => ({ ...prev, label }))}
-                    variant={addressFormData.label === label ? "default" : "outline"}
-                    className={`flex-1 ${addressFormData.label === label
-                      ? "bg-green-600 hover:bg-green-700 text-white"
-                      : "bg-white dark:bg-[#1a1a1a]"
-                      }`}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-              {(() => {
-                const wanted = addressFormData.label === "Work" ? "Office" : addressFormData.label
-                const clash = addresses.find(
-                  (a) => a.label === wanted && String(getAddressId(a)) !== String(getAddressId(editingAddress) || "")
-                )
-                return clash ? (
-                  <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-                    You already have a {addressFormData.label} address ({[clash.street, clash.city].filter(Boolean).join(", ")}). Saving will replace it.
-                  </p>
-                ) : null
-              })()}
-            </div>
-
-            {/* Manual address fields (auto-filled from Google Maps, editable by user) */}
-            <div className="space-y-3">
-              <Label className="text-sm font-semibold text-gray-700 dark:text-gray-300 block">
-                Address (Manual or Auto-fill)
-              </Label>
-              <Input
-                name="street"
-                placeholder="Street / Area *"
-                value={addressFormData.street}
-                onChange={handleAddressFormChange}
-                onFocus={handleFieldFocus}
-                className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
-                required
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  name="city"
-                  placeholder="City *"
-                  value={addressFormData.city}
-                  onChange={handleAddressFormChange}
-                  onFocus={handleFieldFocus}
-                  className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
-                  required
-                />
-                <Input
-                  name="state"
-                  placeholder="State *"
-                  value={addressFormData.state}
-                  onChange={handleAddressFormChange}
-                  onFocus={handleFieldFocus}
-                  className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
-                  required
-                />
-              </div>
-              <Input
-                name="zipCode"
-                placeholder="Pincode (optional)"
-                value={addressFormData.zipCode || ""}
-                onChange={handleAddressFormChange}
-                onFocus={handleFieldFocus}
-                className="bg-white dark:bg-[#1a1a1a] border-gray-200 dark:border-gray-700"
-              />
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Tip: Use map/current location for auto-detection, or type details manually.
-              </p>
-
-              {isKeyboardOpen && (
-                <form onSubmit={handleAddressFormSubmit} className="pt-2">
-                  <Button
-                    type="submit"
-                    className="w-full h-12 text-base font-semibold"
-                    style={{ backgroundColor: '#16a34a', color: 'white' }}
-                    disabled={loadingAddress}
-                  >
-                    {loadingAddress ? "Saving..." : editingAddress ? "Update address" : "Save address"}
-                  </Button>
-                </form>
-              )}
             </div>
           </div>
+
+          {/* Selected Area Preview + Confirm */}
+          <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-t border-gray-200 dark:border-gray-800 px-4 py-4 pb-[calc(1rem+var(--app-safe-bottom))] space-y-3">
+            <div className="flex items-start gap-2.5">
+              <MapPin className="h-5 w-5 text-[#5C381E] dark:text-[#C5A059] mt-0.5 flex-shrink-0" />
+              <p className="text-sm text-gray-800 dark:text-gray-200 font-medium line-clamp-2">
+                {autoAreaText}
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => setShowMapPicker(false)}
+              className="w-full h-12 text-base font-semibold rounded-xl text-white"
+              style={{ backgroundColor: "#141414" }}
+            >
+              Confirm Location
+            </Button>
+          </div>
+        </div>
+      )
+    }
+
+    const activeLabel = addressFormData.label === "Work" ? "Office" : (addressFormData.label || "Home")
+
+    return (
+      <div
+        key="location-details-view"
+        style={containerStyle}
+        className="fixed left-0 right-0 top-0 bottom-0 z-[10000] bg-[#F5F5F7] dark:bg-[#0a0a0a] flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden"
+      >
+        {/* Top Back Bar */}
+        <div className="flex-shrink-0 px-4 pt-3 pb-1 flex items-center">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={handleCancelAddressForm}
+            className="rounded-full hover:bg-black/5 dark:hover:bg-white/10 -ml-2"
+          >
+            <ChevronLeft className="h-6 w-6 text-gray-900 dark:text-white" />
+          </Button>
         </div>
 
-        {/* Save Address Button */}
+        {/* Scrollable Cards Area */}
+        <div
+          ref={formScrollRef}
+          className="flex-1 overflow-y-auto min-h-0 overscroll-contain px-4"
+          style={{ WebkitOverflowScrolling: "touch" }}
+        >
+          <form onSubmit={handleAddressFormSubmit} className={`space-y-5 pt-1 ${isKeyboardOpen ? "pb-8" : "pb-24"}`}>
+            {/* Location Details Section */}
+            <div>
+              <h2 className="text-[19px] font-bold text-gray-900 dark:text-white mb-3">
+                Location Details
+              </h2>
+
+              <div className="bg-white dark:bg-[#161616] rounded-2xl p-4 shadow-xs border border-gray-100 dark:border-gray-800 space-y-3.5">
+                {/* Segmented Pill Selector: House / Office / Other */}
+                <div className="bg-[#F2F2F5] dark:bg-[#222225] rounded-full p-1 flex items-center gap-1">
+                  {[
+                    { id: "Home", label: "House", icon: Home },
+                    { id: "Office", label: "Office", icon: Briefcase },
+                    { id: "Other", label: "Other", icon: Navigation },
+                  ].map((tab) => {
+                    const IconComp = tab.icon
+                    const isSelected = activeLabel === tab.id
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setAddressFormData((prev) => ({ ...prev, label: tab.id }))}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-sm font-semibold transition-all ${
+                          isSelected
+                            ? "bg-[#141414] dark:bg-[#5C381E] text-white shadow-sm"
+                            : "text-gray-700 dark:text-gray-300 hover:text-gray-900"
+                        }`}
+                      >
+                        <IconComp className="h-4 w-4" />
+                        <span>{tab.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* House / Flat number * */}
+                <Input
+                  name="houseNumber"
+                  placeholder="House / Flat number *"
+                  value={houseNumber}
+                  onChange={(e) => setHouseNumber(e.target.value)}
+                  onFocus={handleFieldFocus}
+                  className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
+                  required
+                />
+
+                {/* Floor * */}
+                <Input
+                  name="floorNumber"
+                  placeholder="Floor *"
+                  value={floorNumber}
+                  onChange={(e) => setFloorNumber(e.target.value)}
+                  onFocus={handleFieldFocus}
+                  className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
+                  required
+                />
+
+                {/* Building / Street (auto-filled from fetched location, editable) */}
+                <Input
+                  name="street"
+                  placeholder="Building / Street"
+                  value={addressFormData.street}
+                  onChange={handleAddressFormChange}
+                  onFocus={handleFieldFocus}
+                  className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
+                />
+
+                {/* Area Box + Map Change Thumbnail */}
+                <div className="flex items-stretch gap-2.5 pt-1">
+                  <div className="relative flex-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1c1c1e] px-3.5 pt-3 pb-2.5 min-h-[82px] flex items-center">
+                    <span className="absolute -top-2.5 left-3 bg-white dark:bg-[#1c1c1e] px-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+                      Area
+                    </span>
+                    <p className="text-sm text-gray-600 dark:text-gray-300 leading-snug line-clamp-3">
+                      {autoAreaText}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowMapPicker(true)}
+                    className="w-[88px] flex-shrink-0 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden relative flex flex-col items-center justify-center bg-[#F3F4F6] dark:bg-[#222225] hover:border-[#5C381E] transition-colors"
+                    style={{
+                      backgroundImage:
+                        "radial-gradient(#d1d5db 1px, transparent 1px), linear-gradient(135deg, #f8fafc 25%, #eef2f7 25%, #eef2f7 50%, #f8fafc 50%, #f8fafc 75%, #eef2f7 75%)",
+                      backgroundSize: "16px 16px, 28px 28px",
+                    }}
+                  >
+                    <div className="w-7 h-7 rounded-full bg-orange-500 flex items-center justify-center shadow-md mb-1">
+                      <MapPin className="h-4 w-4 text-white" />
+                    </div>
+                    <span className="text-xs font-bold text-orange-600 dark:text-orange-400 bg-white/90 dark:bg-black/70 px-1.5 py-0.5 rounded">
+                      Change
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Receiver Details Section */}
+            <div>
+              <h2 className="text-[19px] font-bold text-gray-900 dark:text-white mb-3">
+                Receiver Details
+              </h2>
+
+              <div className="bg-white dark:bg-[#161616] rounded-2xl p-4 shadow-xs border border-gray-100 dark:border-gray-800 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setUseAccountDetails((prev) => !prev)}
+                  className="w-full flex items-start gap-3 text-left"
+                >
+                  <div
+                    className={`mt-0.5 w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 border transition-colors ${
+                      useAccountDetails
+                        ? "bg-orange-500 border-orange-500 text-white"
+                        : "border-gray-300 dark:border-gray-600 bg-white dark:bg-transparent"
+                    }`}
+                  >
+                    {useAccountDetails && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-gray-900 dark:text-white">
+                      Use my account details
+                    </p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5 truncate">
+                      {userProfile?.name || "User"}, {addressFormData.phone || userProfile?.phone || "Add phone"}
+                    </p>
+                  </div>
+                </button>
+
+                {!useAccountDetails && (
+                  <div className="space-y-2.5 pt-1">
+                    <Input
+                      name="receiverName"
+                      placeholder="Receiver Name"
+                      value={receiverName}
+                      onChange={(e) => setReceiverName(e.target.value)}
+                      onFocus={handleFieldFocus}
+                      className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
+                    />
+                    <Input
+                      name="phone"
+                      type="tel"
+                      placeholder="Receiver Phone *"
+                      value={addressFormData.phone}
+                      onChange={handleAddressFormChange}
+                      onFocus={handleFieldFocus}
+                      className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
+                    />
+                  </div>
+                )}
+
+                <Input
+                  name="customSaveAs"
+                  placeholder="Save address as *"
+                  value={customSaveAs || (activeLabel === "Home" ? "" : activeLabel)}
+                  onChange={(e) => setCustomSaveAs(e.target.value)}
+                  onFocus={handleFieldFocus}
+                  className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
+                />
+              </div>
+            </div>
+
+            {isKeyboardOpen && (
+              <div className="pt-1">
+                <Button
+                  type="submit"
+                  className="w-full h-12 rounded-xl text-base font-semibold text-white"
+                  style={{ backgroundColor: "#141414" }}
+                  disabled={loadingAddress}
+                >
+                  {loadingAddress ? "Saving..." : editingAddress ? "Update Address" : "Save Address"}
+                </Button>
+              </div>
+            )}
+          </form>
+        </div>
+
+        {/* Bottom Sticky Save Address Button */}
         {!isKeyboardOpen && (
-          <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-t border-gray-200 dark:border-gray-800 px-4 py-4 pb-[calc(1rem+var(--app-safe-bottom))] hide-on-keyboard">
-            <form onSubmit={handleAddressFormSubmit}>
-              <Button
-                type="submit"
-                className="w-full h-12 text-base font-semibold"
-                style={{ backgroundColor: '#16a34a', color: 'white' }}
-                disabled={loadingAddress}
-              >
-                {loadingAddress ? "Saving..." : editingAddress ? "Update address" : "Save address"}
-              </Button>
-            </form>
+          <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-t border-gray-200 dark:border-gray-800 px-4 py-3.5 pb-[calc(0.9rem+var(--app-safe-bottom))] hide-on-keyboard">
+            <Button
+              type="button"
+              onClick={handleAddressFormSubmit}
+              className="w-full h-12 rounded-xl text-base font-semibold text-white"
+              style={{ backgroundColor: "#141414" }}
+              disabled={loadingAddress}
+            >
+              {loadingAddress ? "Saving..." : editingAddress ? "Update Address" : "Save Address"}
+            </Button>
           </div>
         )}
       </div>
