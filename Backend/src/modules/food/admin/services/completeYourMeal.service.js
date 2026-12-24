@@ -11,6 +11,7 @@ async function ensureDefaultConfig() {
             $setOnInsert: {
                 key: 'default',
                 isEnabled: true,
+                showAllTab: true,
                 includeMenuFallback: false,
                 title: 'Complete your meal',
                 subtitle: 'Desserts, drinks, starters & more you may like',
@@ -68,7 +69,8 @@ export async function getCompleteYourMealSettings() {
 
     return {
         isEnabled: doc?.isEnabled !== false,
-        includeMenuFallback: doc?.includeMenuFallback === true,
+        showAllTab: doc?.showAllTab !== false,
+        includeMenuFallback: false,
         title: String(doc?.title || 'Complete your meal').trim() || 'Complete your meal',
         subtitle: String(doc?.subtitle || 'Desserts, drinks, starters & more you may like').trim(),
         categories,
@@ -106,7 +108,8 @@ export async function updateCompleteYourMealSettings(payload = {}) {
         {
             $set: {
                 isEnabled: payload.isEnabled !== undefined ? Boolean(payload.isEnabled) : true,
-                includeMenuFallback: payload.includeMenuFallback === true,
+                showAllTab: payload.showAllTab !== undefined ? Boolean(payload.showAllTab) : true,
+                includeMenuFallback: false,
                 title: String(payload.title || 'Complete your meal').trim() || 'Complete your meal',
                 subtitle: String(payload.subtitle ?? 'Desserts, drinks, starters & more you may like').trim(),
                 categories: cleanCategories.length > 0 ? cleanCategories : DEFAULT_CATEGORIES,

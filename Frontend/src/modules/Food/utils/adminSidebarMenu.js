@@ -26,7 +26,7 @@ export const adminSidebarMenu = [
       {
         type: "link",
         label: "Complete Your Meal",
-        icon: "Sparkles",
+        icon: "UtensilsCrossed",
         path: "/admin/food/complete-your-meal",
       },
       {

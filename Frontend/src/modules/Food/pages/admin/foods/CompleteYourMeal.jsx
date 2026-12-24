@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
 import {
-  Sparkles,
   Plus,
   Trash2,
   Search,
@@ -63,7 +62,7 @@ export default function CompleteYourMeal() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [isEnabled, setIsEnabled] = useState(true)
-  const [includeMenuFallback, setIncludeMenuFallback] = useState(false)
+  const [showAllTab, setShowAllTab] = useState(true)
   const [title, setTitle] = useState("Complete your meal")
   const [subtitle, setSubtitle] = useState("Desserts, drinks, starters & more you may like")
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES)
@@ -102,7 +101,7 @@ export default function CompleteYourMeal() {
 
         const cfg = configRes?.data?.data || {}
         setIsEnabled(cfg.isEnabled !== false)
-        setIncludeMenuFallback(cfg.includeMenuFallback === true)
+        setShowAllTab(cfg.showAllTab !== false)
         setTitle(cfg.title || "Complete your meal")
         setSubtitle(cfg.subtitle ?? "Desserts, drinks, starters & more you may like")
 
@@ -163,6 +162,41 @@ export default function CompleteYourMeal() {
       .slice(0, 80)
   }, [allFoods, foodSearch, foodCategoryFilter])
 
+  const persistConfig = async (overrides = {}, { silent = false } = {}) => {
+    const nextEnabled = overrides.isEnabled !== undefined ? overrides.isEnabled : isEnabled
+    const nextShowAllTab = overrides.showAllTab !== undefined ? overrides.showAllTab : showAllTab
+    const nextTitle = (overrides.title !== undefined ? overrides.title : title).trim() || "Complete your meal"
+    const nextSubtitle = (overrides.subtitle !== undefined ? overrides.subtitle : subtitle).trim()
+    const nextCategories = overrides.categories !== undefined ? overrides.categories : categories
+    const nextItems = (overrides.items !== undefined ? overrides.items : selectedItems).map((it, idx) => ({
+      ...it,
+      sortOrder: idx,
+    }))
+
+    setSaving(true)
+    try {
+      const res = await adminAPI.updateCompleteYourMeal({
+        isEnabled: nextEnabled,
+        showAllTab: nextShowAllTab,
+        includeMenuFallback: false,
+        title: nextTitle,
+        subtitle: nextSubtitle,
+        categories: nextCategories,
+        items: nextItems,
+      })
+      const updated = res?.data?.data
+      if (updated) {
+        setCategories(updated.categories || nextCategories)
+        setSelectedItems(updated.items || nextItems)
+      }
+      if (!silent) toast.success("Complete Your Meal settings saved!")
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to save settings")
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const handleAddCategory = (e) => {
     e?.preventDefault()
     const trimmed = newCategory.trim()
@@ -171,20 +205,26 @@ export default function CompleteYourMeal() {
       toast.info("Category already exists")
       return
     }
-    setCategories((prev) => [...prev, trimmed])
+    const nextCats = [...categories, trimmed]
+    setCategories(nextCats)
     setNewCategory("")
+    void persistConfig({ categories: nextCats }, { silent: true })
   }
 
   const handleQuickAddCategory = (catName) => {
     if (!catName) return
     if (categories.some((c) => c.toLowerCase() === catName.toLowerCase())) return
-    setCategories((prev) => [...prev, catName])
+    const nextCats = [...categories, catName]
+    setCategories(nextCats)
+    void persistConfig({ categories: nextCats }, { silent: true })
   }
 
   const handleAddAllMenuCategories = () => {
     if (unaddedMenuCategories.length === 0) return
-    setCategories((prev) => [...prev, ...unaddedMenuCategories])
+    const nextCats = [...categories, ...unaddedMenuCategories]
+    setCategories(nextCats)
     toast.success(`Added ${unaddedMenuCategories.length} menu categories`)
+    void persistConfig({ categories: nextCats }, { silent: true })
   }
 
   const handleRemoveCategory = (cat) => {
@@ -193,11 +233,37 @@ export default function CompleteYourMeal() {
       return
     }
     const next = categories.filter((c) => c !== cat)
+    const nextItems = selectedItems.filter((it) => String(it.categoryTag || "").toLowerCase() !== cat.toLowerCase())
     setCategories(next)
+    setSelectedItems(nextItems)
     if (pickerCategory === cat) setPickerCategory("AUTO")
-    setSelectedItems((prev) =>
-      prev.map((it) => (it.categoryTag === cat ? { ...it, categoryTag: next[0] || "More" } : it))
-    )
+    void persistConfig({ categories: next, items: nextItems }, { silent: true })
+  }
+
+  const handleMoveCategory = (index, direction) => {
+    const target = index + direction
+    if (target < 0 || target >= categories.length) return
+    const next = [...categories]
+    const temp = next[index]
+    next[index] = next[target]
+    next[target] = temp
+    setCategories(next)
+    void persistConfig({ categories: next }, { silent: true })
+  }
+
+  const handleMakeFoodAvailable = async (foodId, foodName) => {
+    try {
+      await adminAPI.updateFood(foodId, { isAvailable: true })
+      setSelectedItems((prev) =>
+        prev.map((it) => (String(it.foodId) === String(foodId) ? { ...it, isAvailable: true } : it))
+      )
+      setAllFoods((prev) =>
+        prev.map((f) => (String(f._id || f.id) === String(foodId) ? { ...f, isAvailable: true } : f))
+      )
+      toast.success(`"${foodName}" is now Available in User Cart`)
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to update food availability")
+    }
   }
 
   const resolveTagForFood = (food) => {
@@ -233,9 +299,16 @@ export default function CompleteYourMeal() {
     const foodId = String(food._id || food.id || "")
     if (!foodId || selectedIds.has(foodId)) return
     const tag = resolveTagForFood(food)
+    const nextCats = categories.some((c) => c.toLowerCase() === tag.toLowerCase()) ? categories : [...categories, tag]
     const newItem = buildMealItem(food, selectedItems.length, tag)
-    setSelectedItems((prev) => [...prev, newItem])
-    toast.success(`Added "${food.name}" under ${tag}`)
+    const nextItems = [...selectedItems, newItem]
+    setSelectedItems(nextItems)
+    if (food.isAvailable === false) {
+      toast.warning(`Added "${food.name}" — Note: It is marked Unavailable in Foods List, so enable it there to show in User Cart.`)
+    } else {
+      toast.success(`Added "${food.name}" under ${tag}`)
+    }
+    void persistConfig({ categories: nextCats, items: nextItems }, { silent: true })
   }
 
   const handleAddAllFiltered = () => {
@@ -259,57 +332,44 @@ export default function CompleteYourMeal() {
       }
       return buildMealItem(food, selectedItems.length + idx, tag)
     })
+    const nextCats = newCats.length > 0 ? [...categories, ...newCats] : categories
+    const nextItems = [...selectedItems, ...itemsToAppend]
     if (newCats.length > 0) {
-      setCategories((prev) => [...prev, ...newCats])
+      setCategories(nextCats)
     }
-    setSelectedItems((prev) => [...prev, ...itemsToAppend])
+    setSelectedItems(nextItems)
     toast.success(`Added ${itemsToAppend.length} foods`)
+    void persistConfig({ categories: nextCats, items: nextItems }, { silent: true })
   }
 
   const handleRemoveItem = (foodId) => {
-    setSelectedItems((prev) => prev.filter((it) => String(it.foodId) !== String(foodId)))
+    const nextItems = selectedItems.filter((it) => String(it.foodId) !== String(foodId))
+    setSelectedItems(nextItems)
+    void persistConfig({ items: nextItems }, { silent: true })
   }
 
   const handleItemCategoryChange = (foodId, nextTag) => {
-    setSelectedItems((prev) =>
-      prev.map((it) => (String(it.foodId) === String(foodId) ? { ...it, categoryTag: nextTag } : it))
+    const nextItems = selectedItems.map((it) =>
+      String(it.foodId) === String(foodId) ? { ...it, categoryTag: nextTag } : it
     )
+    setSelectedItems(nextItems)
+    void persistConfig({ items: nextItems }, { silent: true })
   }
 
   const handleMoveItem = (index, direction) => {
     const target = index + direction
     if (target < 0 || target >= selectedItems.length) return
-    setSelectedItems((prev) => {
-      const copy = [...prev]
-      const temp = copy[index]
-      copy[index] = copy[target]
-      copy[target] = temp
-      return copy.map((it, idx) => ({ ...it, sortOrder: idx }))
-    })
+    const copy = [...selectedItems]
+    const temp = copy[index]
+    copy[index] = copy[target]
+    copy[target] = temp
+    const nextItems = copy.map((it, idx) => ({ ...it, sortOrder: idx }))
+    setSelectedItems(nextItems)
+    void persistConfig({ items: nextItems }, { silent: true })
   }
 
   const handleSave = async () => {
-    setSaving(true)
-    try {
-      const res = await adminAPI.updateCompleteYourMeal({
-        isEnabled,
-        includeMenuFallback,
-        title: title.trim() || "Complete your meal",
-        subtitle: subtitle.trim(),
-        categories,
-        items: selectedItems.map((it, idx) => ({ ...it, sortOrder: idx })),
-      })
-      const updated = res?.data?.data
-      if (updated) {
-        setCategories(updated.categories || categories)
-        setSelectedItems(updated.items || selectedItems)
-      }
-      toast.success("Complete Your Meal settings saved!")
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to save settings")
-    } finally {
-      setSaving(false)
-    }
+    await persistConfig()
   }
 
   if (loading) {
@@ -326,7 +386,7 @@ export default function CompleteYourMeal() {
       <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-xl bg-[#FAF5ED] border border-[#E8DEC8] flex items-center justify-center text-[#5C381E] shrink-0">
-            <Sparkles className="w-5 h-5" />
+            <UtensilsCrossed className="w-5 h-5" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900">Complete Your Meal</h1>
@@ -377,7 +437,11 @@ export default function CompleteYourMeal() {
             <input
               type="checkbox"
               checked={isEnabled}
-              onChange={(e) => setIsEnabled(e.target.checked)}
+              onChange={(e) => {
+                const next = e.target.checked
+                setIsEnabled(next)
+                void persistConfig({ isEnabled: next }, { silent: true })
+              }}
               className="w-4 h-4 accent-[#5C381E] rounded"
             />
             <span className="text-sm font-medium text-slate-800">Show section in User Cart</span>
@@ -386,12 +450,16 @@ export default function CompleteYourMeal() {
           <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
             <input
               type="checkbox"
-              checked={includeMenuFallback}
-              onChange={(e) => setIncludeMenuFallback(e.target.checked)}
+              checked={showAllTab}
+              onChange={(e) => {
+                const next = e.target.checked
+                setShowAllTab(next)
+                void persistConfig({ showAllTab: next }, { silent: true })
+              }}
               className="w-4 h-4 accent-[#5C381E] rounded"
             />
             <span className="text-sm font-medium text-slate-800">
-              Also auto-suggest restaurant menu items matching categories
+              Show &ldquo;All&rdquo; category tab in User Cart
             </span>
           </label>
         </div>
@@ -421,17 +489,66 @@ export default function CompleteYourMeal() {
           </button>
         </form>
 
-        <div className="flex flex-wrap gap-2">
-          {categories.map((cat) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {showAllTab ? (
+            <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#5C381E] text-white text-xs font-semibold">
+              <span>All</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAllTab(false)
+                  void persistConfig({ showAllTab: false }, { silent: true })
+                }}
+                className="hover:text-red-200 transition-colors"
+                title="Hide All tab from User Cart"
+              >
+                ×
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setShowAllTab(true)
+                void persistConfig({ showAllTab: true }, { silent: true })
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-dashed border-slate-300 text-slate-600 hover:border-[#5C381E] hover:text-[#5C381E] text-xs font-semibold transition-colors"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Show &ldquo;All&rdquo; tab</span>
+            </button>
+          )}
+
+          {categories.map((cat, idx) => (
             <span
               key={cat}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FAF5ED] border border-[#E8DEC8] text-[#5C381E] text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FAF5ED] border border-[#E8DEC8] text-[#5C381E] text-xs font-semibold"
             >
+              {idx > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleMoveCategory(idx, -1)}
+                  className="hover:text-slate-900 opacity-60 hover:opacity-100"
+                  title="Move left"
+                >
+                  ‹
+                </button>
+              )}
               <span>{cat}</span>
+              {idx < categories.length - 1 && (
+                <button
+                  type="button"
+                  onClick={() => handleMoveCategory(idx, 1)}
+                  className="hover:text-slate-900 opacity-60 hover:opacity-100"
+                  title="Move right"
+                >
+                  ›
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleRemoveCategory(cat)}
-                className="hover:text-red-600 transition-colors"
+                className="hover:text-red-600 transition-colors ml-0.5"
                 title={`Remove ${cat}`}
               >
                 ×
@@ -468,7 +585,24 @@ export default function CompleteYourMeal() {
                 >
                   <FoodThumb src={resolveFoodImage(item)} alt={item.name} className="w-12 h-12" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-slate-900 truncate">{item.name}</p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-semibold text-slate-900 truncate">{item.name}</p>
+                      {item.isAvailable === false && (
+                        <>
+                          <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold shrink-0">
+                            Unavailable
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleMakeFoodAvailable(item.foodId, item.name)}
+                            className="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold shrink-0"
+                            title="Mark Available so it shows in User Cart"
+                          >
+                            Enable
+                          </button>
+                        </>
+                      )}
+                    </div>
                     <p className="text-xs text-slate-500 truncate">
                       ₹{item.price} {item.restaurantName ? `• ${item.restaurantName}` : ""}
                     </p>
@@ -598,7 +732,14 @@ export default function CompleteYourMeal() {
                   >
                     <FoodThumb src={resolveFoodImage(food)} alt={food.name} />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-slate-900 truncate">{food.name}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-semibold text-slate-900 truncate">{food.name}</p>
+                        {food.isAvailable === false && (
+                          <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold shrink-0">
+                            Unavailable
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-500 truncate">
                         ₹{food.price} {food.categoryName ? `• ${food.categoryName}` : ""} {restName ? `• ${restName}` : ""}
                       </p>

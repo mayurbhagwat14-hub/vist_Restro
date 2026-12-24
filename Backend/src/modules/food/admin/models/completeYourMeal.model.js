@@ -20,6 +20,7 @@ const completeYourMealSchema = new mongoose.Schema(
     {
         key: { type: String, required: true, unique: true, default: 'default', trim: true },
         isEnabled: { type: Boolean, default: true },
+        showAllTab: { type: Boolean, default: true },
         includeMenuFallback: { type: Boolean, default: false },
         title: { type: String, default: 'Complete your meal', trim: true },
         subtitle: { type: String, default: 'Desserts, drinks, starters & more you may like', trim: true },

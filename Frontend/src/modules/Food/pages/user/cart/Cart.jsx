@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, Fragment } from "react"
 import { createPortal } from "react-dom"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { Plus, Minus, ArrowLeft, ChevronRight, Clock, MapPin, Phone, FileText, Utensils, Tag, Percent, Share2, ChevronUp, ChevronDown, X, Check, Settings, CreditCard, Wallet, Building2, Sparkles, Banknote, Zap, CheckCircle2, MessageCircle, Send, Mail, Copy, Coins, ShoppingCart, ShoppingBag } from "lucide-react"
+import { Plus, Minus, ArrowLeft, ChevronRight, Clock, MapPin, Phone, FileText, Utensils, UtensilsCrossed, Tag, Percent, Share2, ChevronUp, ChevronDown, X, Check, Settings, CreditCard, Wallet, Building2, Sparkles, Banknote, Zap, CheckCircle2, MessageCircle, Send, Mail, Copy, Coins, ShoppingCart, ShoppingBag } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import confetti from "canvas-confetti"
 
@@ -377,6 +377,7 @@ export default function Cart() {
   const [suggestionFilter, setSuggestionFilter] = useState("All")
   const [completeMealConfig, setCompleteMealConfig] = useState({
     isEnabled: true,
+    showAllTab: true,
     includeMenuFallback: false,
     title: "Complete your meal",
     subtitle: "Desserts, drinks, starters & more you may like",
@@ -393,7 +394,8 @@ export default function Cart() {
         if (active && cfg) {
           setCompleteMealConfig({
             isEnabled: cfg.isEnabled !== false,
-            includeMenuFallback: cfg.includeMenuFallback === true,
+            showAllTab: cfg.showAllTab !== false,
+            includeMenuFallback: false,
             title: cfg.title || "Complete your meal",
             subtitle: cfg.subtitle ?? "Desserts, drinks, starters & more you may like",
             categories: Array.isArray(cfg.categories) && cfg.categories.length > 0
@@ -1439,7 +1441,7 @@ export default function Cart() {
     return pickImage(match)
   }
 
-  // Mixed suggestions: admin-curated Complete Your Meal items + optional restaurant menu fallback
+  // Strictly show ONLY Admin-configured Complete Your Meal items & categories
   const menuSuggestions = useMemo(() => {
     if (completeMealConfig.isEnabled === false) return []
     const inCart = new Set(cart.flatMap((c) => [String(c.itemId || ""), String(c.id || ""), String(c.name || "").toLowerCase()]))
@@ -1449,10 +1451,14 @@ export default function Cart() {
         .map((v) => String(v))
     )
     const currentRestName = String(restaurantData?.restaurantName || restaurantData?.name || cart[0]?.restaurant || "").trim().toLowerCase()
+    const allowedCatSet = new Set(
+      (Array.isArray(completeMealConfig.categories) ? completeMealConfig.categories : [])
+        .map((c) => String(c || "").trim().toLowerCase())
+        .filter(Boolean)
+    )
 
-    // 1. Admin-curated dynamic items first
     const seen = new Set()
-    const curated = (Array.isArray(completeMealConfig.items) ? completeMealConfig.items : [])
+    return (Array.isArray(completeMealConfig.items) ? completeMealConfig.items : [])
       .filter((it) => {
         const id = String(it.foodId || it.id || it._id || "")
         const key = id || String(it.name || "").toLowerCase()
@@ -1466,6 +1472,8 @@ export default function Cart() {
           currentRestIds.has(String(it.restaurantId)) ||
           (currentRestName && String(it.restaurantName || "").trim().toLowerCase() === currentRestName)
         if (!restMatches) return false
+        const tag = String(it.categoryTag || "").trim().toLowerCase()
+        if (allowedCatSet.size > 0 && !allowedCatSet.has(tag)) return false
         return Number(it.price) > 0
       })
       .map((it) => {
@@ -1479,74 +1487,8 @@ export default function Cart() {
           _bestseller: true,
         }
       })
-
-    // If admin has curated specific foods in Complete Your Meal, OR fallback is disabled, show ONLY curated items
-    if (curated.length > 0 || completeMealConfig.includeMenuFallback !== true || menuItems.length === 0) {
-      return curated.slice(0, 24)
-    }
-
-    const allowedCategorySet = new Set(
-      (Array.isArray(completeMealConfig.categories) ? completeMealConfig.categories : [])
-        .map((c) => String(c || "").trim().toLowerCase())
-        .filter(Boolean)
-    )
-
-    // Order matters: drinks are checked first so "Cold Coffee with Ice Cream" / "Sweet Lassi" = Drink
-    const CATEGORIES = [
-      { tag: "Drink", re: /(beverage|drink|shake|lassi|juice|mocktail|soda|cola|coffee|\btea\b|chai|smoothie|mojito|chaas|buttermilk|lemonade|nimbu|cooler|frappe|red ?bull|water)/i },
-      { tag: "Dessert", re: /(dessert|sweets\b|ice ?cream|kulfi|gulab|jamun|rasmalai|rasgulla|halwa|kheer|brownie|cake|pastry|mithai|sundae|falooda|rabri|shrikhand|jalebi|pudding|mousse|waffle)/i },
-      { tag: "Soup", re: /(soup|shorba)/i },
-      { tag: "Bread", re: /(bread|roti|naan|paratha|kulcha|chapati|puri|bhatura)/i },
-      { tag: "Rice", re: /(rice|biryani|pulao|khichdi|fried rice)/i },
-      { tag: "Starter", re: /(starter|appetizer|snack|tikka|kebab|kabab|pakora|pakoda|fries|chilli|manchurian|crispy|65|roll|momo|spring|papad|chaat|tandoor)/i },
-      { tag: "Side", re: /(raita|salad|side|dal|curd|pickle)/i },
-      { tag: "Main", re: /(main|curry|masala|paneer|gravy|sabzi|kofta|noodles|pasta|pizza|burger|sandwich|thali|combo)/i },
-    ]
-    const classify = (it) => {
-      for (const text of [String(it._section || ""), `${it.name || ""} ${it.category || ""}`]) {
-        const hit = CATEGORIES.find((c) => c.re.test(text))
-        if (hit) return hit.tag
-      }
-      return "More"
-    }
-    const scored = menuItems
-      .filter((it) => {
-        const id = String(it.id || it._id || "")
-        const key = id || String(it.name || "").toLowerCase()
-        if (!key || seen.has(key)) return false
-        seen.add(key)
-        if (it.isAvailable === false) return false
-        if (inCart.has(id) || inCart.has(String(it.name || "").toLowerCase())) return false
-        if (vegMode === true && String(it.foodType || "").toLowerCase() !== "veg") return false
-        if (hasFoodVariants(it)) return false
-        return Number(it.price) > 0
-      })
-      .map((it) => {
-        const isBestseller = it.isRecommended === true || String(it.isRecommended) === "true"
-        let score = 0
-        if (isBestseller) score += 40
-        if (pickImage(it)) score += 15
-        return { ...it, _score: score, _tag: classify(it), _bestseller: isBestseller }
-      })
-      .filter((it) => allowedCategorySet.size === 0 || allowedCategorySet.has(String(it._tag || "").toLowerCase()))
-      .sort((a, b) => b._score - a._score)
-
-    // Group by category, then round-robin so the row is a real mix
-    const order = ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side", "More"]
-    const groups = new Map(order.map((t) => [t, []]))
-    scored.forEach((it) => groups.get(it._tag)?.push(it))
-    const mixed = [...curated]
-    let added = true
-    while (mixed.length < 16 && added) {
-      added = false
-      for (const t of order) {
-        const next = groups.get(t).shift()
-        if (next) { mixed.push(next); added = true; if (mixed.length >= 16) break }
-      }
-    }
-    return mixed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuItems, cart, vegMode, completeMealConfig, restaurantId])
+  }, [cart, vegMode, completeMealConfig, restaurantId, restaurantData])
 
   const handleAddSuggestion = (it) => {
     const cartRestaurantId = cart[0]?.restaurantId || restaurantId
@@ -2960,9 +2902,6 @@ export default function Cart() {
                 <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-5 rounded-2xl shadow-sm border border-slate-100 dark:border-gray-800">
                   <div className="flex items-center justify-between mb-3 md:mb-4">
                     <div className="flex items-center gap-2 md:gap-3">
-                      <div className="w-7 h-7 md:w-8 md:h-8 bg-gradient-to-br from-pink-100 to-amber-100 dark:from-pink-900/30 dark:to-amber-900/30 rounded-lg flex items-center justify-center">
-                        <span className="text-sm md:text-base">😋</span>
-                      </div>
                       <div>
                         <p className="text-sm md:text-base font-semibold text-gray-800 dark:text-gray-200 leading-tight">{completeMealConfig.title || "Complete your meal"}</p>
                         {completeMealConfig.subtitle && (
@@ -2971,41 +2910,45 @@ export default function Cart() {
                       </div>
                     </div>
                   </div>
-                  {/* Dynamic Category chips - strictly from Admin's Complete Your Meal categories */}
-                  {menuSuggestions.length > 0 && (() => {
+                  {/* Dynamic Category chips & items - strictly from Admin's Complete Your Meal config */}
+                  {(() => {
                     const dynamicCats = Array.isArray(completeMealConfig.categories) && completeMealConfig.categories.length > 0
                       ? completeMealConfig.categories
-                      : ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"]
-                    const tags = ["All", ...dynamicCats.filter((t) => menuSuggestions.some((s) => String(s._tag || "").toLowerCase() === String(t || "").toLowerCase()))]
-                    if (tags.length <= 1) return null
-                    const activeFilter = tags.includes(suggestionFilter) ? suggestionFilter : "All"
-                    return (
-                      <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-4 md:-mx-6 px-4 md:px-6 mb-3">
-                        {tags.map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() => setSuggestionFilter(t)}
-                            className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${activeFilter === t
-                              ? "bg-[#5C381E] border-[#5C381E] text-white"
-                              : "bg-white dark:bg-transparent border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}
-                          >
-                            {t === "All" ? "All" : t}
-                          </button>
-                        ))}
-                      </div>
+                      : []
+                    const matchingCats = dynamicCats.filter((t) =>
+                      menuSuggestions.some((s) => String(s._tag || "").toLowerCase() === String(t || "").toLowerCase())
                     )
-                  })()}
-                  <div className="flex gap-3 md:gap-4 overflow-x-auto pb-2 -mx-4 md:-mx-6 px-4 md:px-6 scrollbar-hide snap-x">
-                    {loadingMenuSuggestions && menuSuggestions.length === 0
-                      ? [1, 2, 3].map((i) => (
-                        <div key={i} className="flex-shrink-0 w-32 md:w-40 animate-pulse">
-                          <div className="w-full h-28 md:h-32 bg-gray-200 dark:bg-gray-700 rounded-xl" />
-                          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded mt-2" />
-                          <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded mt-1 w-2/3" />
-                        </div>
-                      ))
-                      : menuSuggestions.filter((it) => suggestionFilter === "All" || it._tag === suggestionFilter).map((it) => {
+                    const tags = completeMealConfig.showAllTab !== false
+                      ? ["All", ...matchingCats]
+                      : matchingCats
+                    const activeFilter = tags.includes(suggestionFilter)
+                      ? suggestionFilter
+                      : (tags[0] || "All")
+                    const visibleSuggestions = menuSuggestions.filter((it) =>
+                      activeFilter === "All" ||
+                      String(it._tag || "").toLowerCase() === String(activeFilter || "").toLowerCase()
+                    )
+
+                    return (
+                      <>
+                        {tags.length > 0 && (
+                          <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-4 md:-mx-6 px-4 md:px-6 mb-3">
+                            {tags.map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => setSuggestionFilter(t)}
+                                className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${activeFilter === t
+                                  ? "bg-[#5C381E] border-[#5C381E] text-white"
+                                  : "bg-white dark:bg-transparent border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}
+                              >
+                                {t === "All" ? "All" : t}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="flex gap-3 md:gap-4 overflow-x-auto pb-2 -mx-4 md:-mx-6 px-4 md:px-6 scrollbar-hide snap-x">
+                          {visibleSuggestions.map((it) => {
                         const img = pickImage(it)
                         const isVegItem = String(it.foodType || "").toLowerCase() === "veg"
                         return (
@@ -3052,7 +2995,10 @@ export default function Cart() {
                           </motion.div>
                         )
                       })}
-                  </div>
+                        </div>
+                      </>
+                    )
+                  })()}
                 </div>
               )}
 
