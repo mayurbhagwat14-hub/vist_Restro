@@ -593,23 +593,6 @@ export default function Orders() {
               className="flex-1 ml-3 outline-none text-[#2C1810] dark:text-gray-200 bg-transparent placeholder-[#7C6E65] text-sm"
             />
           </div>
-
-          {/* Module Filters */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
-            {['all', 'food', 'grocery', 'accessories'].map((filterType) => (
-              <button
-                key={filterType}
-                onClick={() => setActiveFilter(filterType)}
-                className={`px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors ${
-                  activeFilter === filterType
-                    ? 'bg-[#5C381E] text-white shadow-md'
-                    : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                }`}
-              >
-                {filterType.charAt(0).toUpperCase() + filterType.slice(1)}
-              </button>
-            ))}
-          </div>
         </div>
 
       {/* Orders List */}

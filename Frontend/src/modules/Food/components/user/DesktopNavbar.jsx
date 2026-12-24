@@ -182,10 +182,10 @@ export default function DesktopNavbar({ showLogo = true }) {
                 if (res.data?.success) {
                     const data = res.data.data.results;
                     setSearchResults({
-                        food: data.food?.slice(0, 5) || [],
-                        grocery: data.grocery?.slice(0, 5) || [],
-                        accessories: data.accessories?.slice(0, 5) || [],
-                        services: data.services?.slice(0, 5) || []
+                        food: data.food?.slice(0, 8) || [],
+                        grocery: [],
+                        accessories: [],
+                        services: []
                     })
                 }
             } catch (err) {
@@ -322,7 +322,7 @@ export default function DesktopNavbar({ showLogo = true }) {
                                                 }
                                             }}
                                             className="h-6 p-0 border-0 bg-transparent text-sm font-medium placeholder:text-gray-500 focus-visible:ring-0 focus-visible:ring-offset-0"
-                                            placeholder="Search food, grocery, accessories, services..."
+                                            placeholder="Search food, dishes, restaurants..."
                                         />
                                         {heroSearch && (
                                             <Button
@@ -362,59 +362,9 @@ export default function DesktopNavbar({ showLogo = true }) {
                                                 </div>
                                             ) : (
                                                 <div className="overflow-y-auto p-2">
-                                                    {/* Grocery Results */}
-                                                    {searchResults.grocery.length > 0 && (
-                                                        <div className="mb-4">
-                                                            <div className="px-3 py-1.5 text-[10px] font-bold tracking-wider text-green-600 uppercase bg-green-50 dark:bg-green-950/20 rounded-md mb-2">Grocery</div>
-                                                            <div className="space-y-1">
-                                                                {searchResults.grocery.map(item => (
-                                                                    <div 
-                                                                        key={`grocery-${item._id}`}
-                                                                        onClick={() => handleResultClick(item, 'grocery')}
-                                                                        className="flex items-center gap-3 p-2 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg cursor-pointer transition-colors"
-                                                                    >
-                                                                        <div className="w-10 h-10 rounded-md overflow-hidden bg-gray-100 shrink-0">
-                                                                            <img src={getMediaUrl(item.image)} className="w-full h-full object-cover mix-blend-multiply dark:mix-blend-normal" />
-                                                                        </div>
-                                                                        <div className="flex-1 min-w-0">
-                                                                            <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{item.name}</h4>
-                                                                            <div className="text-xs text-gray-500 truncate">{item.category?.name || "Grocery"}</div>
-                                                                        </div>
-                                                                        <div className="font-bold text-sm shrink-0">₹{item.price}</div>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        </div>
-                                                    )}
-
-                                                    {/* Accessories Results */}
-                                                    {searchResults.accessories.length > 0 && (
-                                                        <div className="mb-4">
-                                                            <div className="px-3 py-1.5 text-[10px] font-bold tracking-wider text-blue-600 uppercase bg-blue-50 dark:bg-blue-950/20 rounded-md mb-2">Accessories</div>
-                                                            <div className="space-y-1">
-                                                                {searchResults.accessories.map(item => (
-                                                                    <div 
-                                                                        key={`acc-${item._id}`}
-                                                                        onClick={() => handleResultClick(item, 'accessories')}
-                                                                        className="flex items-center gap-3 p-2 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg cursor-pointer transition-colors"
-                                                                    >
-                                                                        <div className="w-10 h-10 rounded-md overflow-hidden bg-gray-100 shrink-0">
-                                                                            <img src={getMediaUrl(item.image)} className="w-full h-full object-cover mix-blend-multiply dark:mix-blend-normal" />
-                                                                        </div>
-                                                                        <div className="flex-1 min-w-0">
-                                                                            <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{item.name}</h4>
-                                                                            <div className="text-xs text-gray-500 truncate">{item.category?.name || "Accessories"}</div>
-                                                                        </div>
-                                                                        <div className="font-bold text-sm shrink-0">₹{item.price}</div>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        </div>
-                                                    )}
-
                                                     {/* Food Results */}
                                                     {searchResults.food.length > 0 && (
-                                                        <div className="mb-4">
+                                                        <div className="mb-2">
                                                             <div className="px-3 py-1.5 text-[10px] font-bold tracking-wider text-orange-600 uppercase bg-orange-50 dark:bg-orange-950/20 rounded-md mb-2">Food & Restaurants</div>
                                                             <div className="space-y-1">
                                                                 {searchResults.food.map(item => (
@@ -431,31 +381,6 @@ export default function DesktopNavbar({ showLogo = true }) {
                                                                             <div className="text-xs text-gray-500 truncate capitalize">{item.matchType || "Dish"}</div>
                                                                         </div>
                                                                         {item.price && <div className="font-bold text-sm shrink-0">₹{item.price}</div>}
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        </div>
-                                                    )}
-
-                                                    {/* Services Results */}
-                                                    {searchResults.services.length > 0 && (
-                                                        <div className="mb-2">
-                                                            <div className="px-3 py-1.5 text-[10px] font-bold tracking-wider text-purple-600 uppercase bg-purple-50 dark:bg-purple-950/20 rounded-md mb-2">Services</div>
-                                                            <div className="space-y-1">
-                                                                {searchResults.services.map(item => (
-                                                                    <div 
-                                                                        key={`svc-${item._id}`}
-                                                                        onClick={() => handleResultClick(item, 'services')}
-                                                                        className="flex items-center gap-3 p-2 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg cursor-pointer transition-colors"
-                                                                    >
-                                                                        <div className="w-10 h-10 rounded-md overflow-hidden bg-gray-100 shrink-0">
-                                                                            <img src={getMediaUrl(item.image)} className="w-full h-full object-cover" />
-                                                                        </div>
-                                                                        <div className="flex-1 min-w-0">
-                                                                            <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{item.name}</h4>
-                                                                            <div className="text-xs text-gray-500 truncate">{item.category}</div>
-                                                                        </div>
-                                                                        {item.basePrice && <div className="font-bold text-sm shrink-0">₹{item.basePrice}</div>}
                                                                     </div>
                                                                 ))}
                                                             </div>
@@ -537,66 +462,6 @@ export default function DesktopNavbar({ showLogo = true }) {
                             >
                                 <span className="text-sm font-bold tracking-wide uppercase">Food</span>
                                 {isDelivery && (
-                                    <motion.div
-                                        layoutId="navIndicator"
-                                        className="absolute -bottom-3 left-0 right-0 h-0.5 bg-orange-600 dark:bg-orange-500"
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        transition={{ duration: 0.3 }}
-                                    />
-                                )}
-                            </Link>
-
-                            {/* Under 250 Tab */}
-                            <Link
-                                to="/food/user/under-250"
-                                className={`flex flex-col items-center gap-1 px-2 py-1 transition-colors relative group ${isUnder250
-                                    ? "text-orange-600 dark:text-orange-500"
-                                    : "text-gray-600 dark:text-gray-400 hover:text-orange-600 dark:hover:text-orange-500"
-                                    }`}
-                            >
-                                <span className="text-sm font-bold tracking-wide uppercase">Grocery</span>
-                                {isUnder250 && (
-                                    <motion.div
-                                        layoutId="navIndicator"
-                                        className="absolute -bottom-3 left-0 right-0 h-0.5 bg-orange-600 dark:bg-orange-500"
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        transition={{ duration: 0.3 }}
-                                    />
-                                )}
-                            </Link>
-
-                            {/* Accessories Tab */}
-                            <Link
-                                to="/food/user/accessories"
-                                className={`flex flex-col items-center gap-1 px-2 py-1 transition-colors relative group ${isAccessories
-                                    ? "text-orange-600 dark:text-orange-500"
-                                    : "text-gray-600 dark:text-gray-400 hover:text-orange-600 dark:hover:text-orange-500"
-                                    }`}
-                            >
-                                <span className="text-sm font-bold tracking-wide uppercase">Accessories</span>
-                                {isAccessories && (
-                                    <motion.div
-                                        layoutId="navIndicator"
-                                        className="absolute -bottom-3 left-0 right-0 h-0.5 bg-orange-600 dark:bg-orange-500"
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        transition={{ duration: 0.3 }}
-                                    />
-                                )}
-                            </Link>
-
-                            {/* Services Tab */}
-                            <Link
-                                to="/food/user/services"
-                                className={`flex flex-col items-center gap-1 px-2 py-1 transition-colors relative group ${isServices
-                                    ? "text-orange-600 dark:text-orange-500"
-                                    : "text-gray-600 dark:text-gray-400 hover:text-orange-600 dark:hover:text-orange-500"
-                                    }`}
-                            >
-                                <span className="text-sm font-bold tracking-wide uppercase">Services</span>
-                                {isServices && (
                                     <motion.div
                                         layoutId="navIndicator"
                                         className="absolute -bottom-3 left-0 right-0 h-0.5 bg-orange-600 dark:bg-orange-500"

@@ -96,13 +96,13 @@ export default function UserRouter() {
         <Route element={<UserLayout />}>
           {/* Home & Discovery */}
           <Route path="" element={<Home />} />
-          <Route path="under-250" element={<Under250 />} />
-          <Route path="under-250/categories" element={<GroceryCategories />} />
-          <Route path="accessories" element={<Accessories />} />
-          <Route path="accessories/categories" element={<AccessoriesCategories />} />
-          <Route path="services" element={<Services />} />
-          <Route path="services/categories" element={<ServicesCategories />} />
-          <Route path="services/:serviceSlug" element={<ServiceCategoryDetails />} />
+          <Route path="under-250" element={<Navigate to="/food/user" replace />} />
+          <Route path="under-250/categories" element={<Navigate to="/food/user" replace />} />
+          <Route path="accessories" element={<Navigate to="/food/user" replace />} />
+          <Route path="accessories/categories" element={<Navigate to="/food/user" replace />} />
+          <Route path="services" element={<Navigate to="/food/user" replace />} />
+          <Route path="services/categories" element={<Navigate to="/food/user" replace />} />
+          <Route path="services/:serviceSlug" element={<Navigate to="/food/user" replace />} />
           <Route path="categories" element={<Categories />} />
           <Route path="category/:category" element={<CategoryPage />} />
           <Route path="restaurants" element={<Restaurants />} />
@@ -175,11 +175,7 @@ export default function UserRouter() {
           />
           <Route
             path="profile/my-services"
-            element={
-              <ProtectedRoute requiredRole="user" loginPath="/food/user/auth/login">
-                <MyServices />
-              </ProtectedRoute>
-            }
+            element={<Navigate to="/food/user/profile" replace />}
           />
           <Route
             path="profile/edit"
