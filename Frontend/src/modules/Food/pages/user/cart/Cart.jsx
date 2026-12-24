@@ -1443,7 +1443,12 @@ export default function Cart() {
   const menuSuggestions = useMemo(() => {
     if (completeMealConfig.isEnabled === false) return []
     const inCart = new Set(cart.flatMap((c) => [String(c.itemId || ""), String(c.id || ""), String(c.name || "").toLowerCase()]))
-    const currentRestId = String(cart[0]?.restaurantId || restaurantId || "")
+    const currentRestIds = new Set(
+      [restaurantData?._id, restaurantData?.restaurantId, cart[0]?.restaurantId, restaurantId]
+        .filter(Boolean)
+        .map((v) => String(v))
+    )
+    const currentRestName = String(restaurantData?.restaurantName || restaurantData?.name || cart[0]?.restaurant || "").trim().toLowerCase()
 
     // 1. Admin-curated dynamic items first
     const seen = new Set()
@@ -1455,7 +1460,12 @@ export default function Cart() {
         if (it.isAvailable === false) return false
         if (inCart.has(id) || inCart.has(String(it.name || "").toLowerCase())) return false
         if (vegMode === true && String(it.foodType || "").toLowerCase() !== "veg") return false
-        if (currentRestId && it.restaurantId && String(it.restaurantId) !== currentRestId) return false
+        const restMatches =
+          !it.restaurantId ||
+          currentRestIds.size === 0 ||
+          currentRestIds.has(String(it.restaurantId)) ||
+          (currentRestName && String(it.restaurantName || "").trim().toLowerCase() === currentRestName)
+        if (!restMatches) return false
         return Number(it.price) > 0
       })
       .map((it) => {
