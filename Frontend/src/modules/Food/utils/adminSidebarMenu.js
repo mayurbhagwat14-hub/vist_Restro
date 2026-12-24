@@ -24,6 +24,12 @@ export const adminSidebarMenu = [
         path: "/admin/food/categories",
       },
       {
+        type: "link",
+        label: "Complete Your Meal",
+        icon: "Sparkles",
+        path: "/admin/food/complete-your-meal",
+      },
+      {
         type: "expandable",
         label: "Orders",
         icon: "FileText",

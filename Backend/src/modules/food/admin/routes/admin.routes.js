@@ -25,6 +25,7 @@ router.get('/business-settings/public', businessSettingsController.getBusinessSe
 router.get('/power-scanning/public', businessSettingsController.getPowerScanningSettings);
 router.get('/fee-settings/public', adminController.getFeeSettings);
 router.get('/feature-settings/public', adminController.getFeatureSettings);
+router.get('/complete-your-meal/public', adminController.getCompleteYourMealSettings);
 
 const requireAdmin = (req, _res, next) => {
     const user = req.user;
@@ -56,7 +57,7 @@ const resolveSectionFromRequest = (path = '', method = '') => {
     if (/^\/zones\/[^/]+$/.test(path) && String(method).toUpperCase() === 'GET') return null;
     if (path === '/orders' && String(method).toUpperCase() === 'GET') return null;
     if (path.startsWith('/zones')) return 'zone_management'; // keeping permission key for Zones
-    if (path.startsWith('/categories') || path.startsWith('/foods')) return 'food_management';
+    if (path.startsWith('/categories') || path.startsWith('/foods') || path.startsWith('/complete-your-meal')) return 'food_management';
     if (path.startsWith('/offers')) return 'promotions_management';
     if (path.startsWith('/delivery-areas')) return 'zone_management'; // Delivery Zone Setup
     if (path.startsWith('/orders')) return 'order_management';
@@ -96,6 +97,7 @@ router.use(
 router.use('/support-tickets', requireAdminPermission('customer_management', 'view'));
 router.use('/categories', requireAdminPermission('food_management', 'view'));
 router.use('/foods', requireAdminPermission('food_management', 'view'));
+router.use('/complete-your-meal', requireAdminPermission('food_management', 'view'));
 router.use('/offers', requireAdminPermission('promotions_management', 'view'));
 router.use('/reports', requireAdminPermission('report_management', 'view'));
 router.use('/feature-settings', requireAdminPermission('system_settings', 'view'));
@@ -160,6 +162,8 @@ router.get('/reports/tax', adminController.getTaxReport);
 router.get('/reports/tax/:id', adminController.getTaxReportDetail);
 router.get('/feature-settings', adminController.getFeatureSettings);
 router.patch('/feature-settings/:key', adminController.updateFeatureSetting);
+router.get('/complete-your-meal', adminController.getCompleteYourMealSettings);
+router.put('/complete-your-meal', adminController.updateCompleteYourMealSettings);
 
 // ==========================
 // GROCERY MANAGEMENT

@@ -28,6 +28,7 @@ const FeeSettings = lazy(() => import("@food/pages/admin/fee-settings/FeeSetting
 const ReferralSettings = lazy(() => import("@food/pages/admin/referral-settings/ReferralSettings"));
 // Food Management
 const FoodsList = lazy(() => import("@food/pages/admin/foods/FoodsList"));
+const CompleteYourMeal = lazy(() => import("@food/pages/admin/foods/CompleteYourMeal"));
 const AddonsList = lazy(() => import("@food/pages/admin/addons/AddonsList"));
 const RestaurantsList = lazy(() => import("@food/pages/admin/restaurants/RestaurantsList"));
 const RestaurantCommissions = lazy(() => import("@food/pages/admin/restaurants/RestaurantCommissions"));
@@ -285,6 +286,7 @@ export default function AdminRouter() {
             <Route path="referral-settings" element={<ReferralSettings />} />
             <Route path="foods" element={<FoodsList />} />
             <Route path="food/list" element={<FoodsList />} />
+            <Route path="complete-your-meal" element={<CompleteYourMeal />} />
 
             {/* GROCERY MANAGEMENT */}
             <Route path="grocery-product-approval" element={<AdminServicePlaceholder title="Product Approval" />} />

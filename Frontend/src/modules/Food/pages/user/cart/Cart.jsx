@@ -375,6 +375,40 @@ export default function Cart() {
   const [menuItems, setMenuItems] = useState([])
   const [loadingMenuSuggestions, setLoadingMenuSuggestions] = useState(false)
   const [suggestionFilter, setSuggestionFilter] = useState("All")
+  const [completeMealConfig, setCompleteMealConfig] = useState({
+    isEnabled: true,
+    includeMenuFallback: true,
+    title: "Complete your meal",
+    subtitle: "Desserts, drinks, starters & more you may like",
+    categories: ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"],
+    items: [],
+  })
+
+  useEffect(() => {
+    let active = true
+    const fetchCompleteMealConfig = async () => {
+      try {
+        const res = await adminAPI.getPublicCompleteYourMeal()
+        const cfg = res?.data?.data
+        if (active && cfg) {
+          setCompleteMealConfig({
+            isEnabled: cfg.isEnabled !== false,
+            includeMenuFallback: cfg.includeMenuFallback !== false,
+            title: cfg.title || "Complete your meal",
+            subtitle: cfg.subtitle ?? "Desserts, drinks, starters & more you may like",
+            categories: Array.isArray(cfg.categories) && cfg.categories.length > 0
+              ? cfg.categories
+              : ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"],
+            items: Array.isArray(cfg.items) ? cfg.items : [],
+          })
+        }
+      } catch {
+        // Fallback silently to default behavior
+      }
+    }
+    void fetchCompleteMealConfig()
+    return () => { active = false }
+  }, [])
 
   const suggestedAddons = useMemo(() => {
     if (!Array.isArray(addons) || addons.length === 0) return []
@@ -1405,11 +1439,41 @@ export default function Cart() {
     return pickImage(match)
   }
 
-  // Mixed suggestions: desserts, drinks, starters, mains, breads... interleaved so every
-  // category shows up (not only sweets). Excludes items already in cart.
+  // Mixed suggestions: admin-curated Complete Your Meal items + optional restaurant menu fallback
   const menuSuggestions = useMemo(() => {
-    if (menuItems.length === 0) return []
+    if (completeMealConfig.isEnabled === false) return []
     const inCart = new Set(cart.flatMap((c) => [String(c.itemId || ""), String(c.id || ""), String(c.name || "").toLowerCase()]))
+    const currentRestId = String(cart[0]?.restaurantId || restaurantId || "")
+
+    // 1. Admin-curated dynamic items first
+    const seen = new Set()
+    const curated = (Array.isArray(completeMealConfig.items) ? completeMealConfig.items : [])
+      .filter((it) => {
+        const id = String(it.foodId || it.id || it._id || "")
+        const key = id || String(it.name || "").toLowerCase()
+        if (!key || seen.has(key)) return false
+        if (it.isAvailable === false) return false
+        if (inCart.has(id) || inCart.has(String(it.name || "").toLowerCase())) return false
+        if (vegMode === true && String(it.foodType || "").toLowerCase() !== "veg") return false
+        if (currentRestId && it.restaurantId && String(it.restaurantId) !== currentRestId) return false
+        return Number(it.price) > 0
+      })
+      .map((it) => {
+        const id = String(it.foodId || it.id || it._id || "")
+        seen.add(id || String(it.name || "").toLowerCase())
+        return {
+          ...it,
+          id,
+          _id: id,
+          _tag: String(it.categoryTag || "More").trim() || "More",
+          _bestseller: true,
+        }
+      })
+
+    if (completeMealConfig.includeMenuFallback === false || menuItems.length === 0) {
+      return curated.slice(0, 16)
+    }
+
     // Order matters: drinks are checked first so "Cold Coffee with Ice Cream" / "Sweet Lassi" = Drink
     const CATEGORIES = [
       { tag: "Drink", re: /(beverage|drink|shake|lassi|juice|mocktail|soda|cola|coffee|\btea\b|chai|smoothie|mojito|chaas|buttermilk|lemonade|nimbu|cooler|frappe|red ?bull|water)/i },
@@ -1422,14 +1486,12 @@ export default function Cart() {
       { tag: "Main", re: /(main|curry|masala|paneer|gravy|sabzi|kofta|noodles|pasta|pizza|burger|sandwich|thali|combo)/i },
     ]
     const classify = (it) => {
-      // Section name is the most reliable signal, then item name
       for (const text of [String(it._section || ""), `${it.name || ""} ${it.category || ""}`]) {
         const hit = CATEGORIES.find((c) => c.re.test(text))
         if (hit) return hit.tag
       }
       return "More"
     }
-    const seen = new Set()
     const scored = menuItems
       .filter((it) => {
         const id = String(it.id || it._id || "")
@@ -1455,7 +1517,7 @@ export default function Cart() {
     const order = ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side", "More"]
     const groups = new Map(order.map((t) => [t, []]))
     scored.forEach((it) => groups.get(it._tag)?.push(it))
-    const mixed = []
+    const mixed = [...curated]
     let added = true
     while (mixed.length < 16 && added) {
       added = false
@@ -1466,7 +1528,7 @@ export default function Cart() {
     }
     return mixed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuItems, cart, vegMode])
+  }, [menuItems, cart, vegMode, completeMealConfig, restaurantId])
 
   const handleAddSuggestion = (it) => {
     const cartRestaurantId = cart[0]?.restaurantId || restaurantId
@@ -2875,8 +2937,8 @@ export default function Cart() {
                 </div>
               )}
 
-              {/* Menu suggestions - desserts, drinks & bestsellers from the same restaurant */}
-              {(loadingMenuSuggestions || menuSuggestions.length > 0) && activeCartTab !== 'grocery' && activeCartTab !== 'accessories' && (
+              {/* Menu suggestions - dynamic Complete your meal */}
+              {completeMealConfig.isEnabled !== false && (loadingMenuSuggestions || menuSuggestions.length > 0) && activeCartTab !== 'grocery' && activeCartTab !== 'accessories' && (
                 <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-5 rounded-2xl shadow-sm border border-slate-100 dark:border-gray-800">
                   <div className="flex items-center justify-between mb-3 md:mb-4">
                     <div className="flex items-center gap-2 md:gap-3">
@@ -2884,14 +2946,21 @@ export default function Cart() {
                         <span className="text-sm md:text-base">😋</span>
                       </div>
                       <div>
-                        <p className="text-sm md:text-base font-semibold text-gray-800 dark:text-gray-200 leading-tight">Complete your meal</p>
-                        <p className="text-[11px] md:text-xs text-gray-500 dark:text-gray-400">Desserts, drinks, starters & more you may like</p>
+                        <p className="text-sm md:text-base font-semibold text-gray-800 dark:text-gray-200 leading-tight">{completeMealConfig.title || "Complete your meal"}</p>
+                        {completeMealConfig.subtitle && (
+                          <p className="text-[11px] md:text-xs text-gray-500 dark:text-gray-400">{completeMealConfig.subtitle}</p>
+                        )}
                       </div>
                     </div>
                   </div>
-                  {/* Category chips */}
+                  {/* Dynamic Category chips */}
                   {menuSuggestions.length > 0 && (() => {
-                    const tags = ["All", ...["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"].filter((t) => menuSuggestions.some((s) => s._tag === t))]
+                    const dynamicCats = Array.isArray(completeMealConfig.categories) && completeMealConfig.categories.length > 0
+                      ? completeMealConfig.categories
+                      : ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"]
+                    const extraTags = menuSuggestions.map((s) => s._tag).filter((t) => t && !dynamicCats.includes(t))
+                    const orderedCats = [...new Set([...dynamicCats, ...extraTags])]
+                    const tags = ["All", ...orderedCats.filter((t) => menuSuggestions.some((s) => s._tag === t))]
                     if (tags.length <= 2) return null
                     return (
                       <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-4 md:-mx-6 px-4 md:px-6 mb-3">
@@ -2904,7 +2973,7 @@ export default function Cart() {
                               ? "bg-[#5C381E] border-[#5C381E] text-white"
                               : "bg-white dark:bg-transparent border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}
                           >
-                            {t === "All" ? "All" : `${t}s`}
+                            {t === "All" ? "All" : t}
                           </button>
                         ))}
                       </div>

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import * as adminService from '../services/admin.service.js';
 import * as featureSettingsService from '../services/featureSettings.service.js';
+import * as completeYourMealService from '../services/completeYourMeal.service.js';
 import { validateCategoryListQuery, validateCategoryRejectDto, validateCategoryUpsertDto } from '../validators/category.validator.js';
 import { validateCreateOfferDto, validateUpdateOfferCartVisibilityDto } from '../validators/offer.validator.js';
 import { validateAddDeliveryBonusDto } from '../validators/deliveryBonus.validator.js';
@@ -1795,6 +1796,25 @@ export async function updateFeatureSetting(req, res, next) {
             return res.status(404).json({ success: false, message: 'Feature not found' });
         }
         res.status(200).json({ success: true, message: 'Feature setting updated successfully', data });
+    } catch (error) {
+        next(error);
+    }
+}
+
+// ----- Complete Your Meal Settings -----
+export async function getCompleteYourMealSettings(req, res, next) {
+    try {
+        const data = await completeYourMealService.getCompleteYourMealSettings();
+        res.status(200).json({ success: true, message: 'Complete your meal settings fetched successfully', data });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function updateCompleteYourMealSettings(req, res, next) {
+    try {
+        const data = await completeYourMealService.updateCompleteYourMealSettings(req.body || {});
+        res.status(200).json({ success: true, message: 'Complete your meal settings updated successfully', data });
     } catch (error) {
         next(error);
     }

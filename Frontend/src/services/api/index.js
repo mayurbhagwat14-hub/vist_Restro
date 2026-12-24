@@ -348,6 +348,18 @@ export const adminAPI = {
     apiClient.patch(`/food/admin/feature-settings/${String(key)}`, body ?? {}, {
       contextModule: "admin",
     }),
+  getCompleteYourMeal: () =>
+    apiClient.get("/food/admin/complete-your-meal", {
+      contextModule: "admin",
+    }),
+  getPublicCompleteYourMeal: () =>
+    apiClient.get("/food/admin/complete-your-meal/public", {
+      contextModule: "user",
+    }),
+  updateCompleteYourMeal: (body) =>
+    apiClient.put("/food/admin/complete-your-meal", body ?? {}, {
+      contextModule: "admin",
+    }),
   getCoinSettings: () =>
     apiClient.get("/food/admin/coin-settings", {
       contextModule: "admin",
