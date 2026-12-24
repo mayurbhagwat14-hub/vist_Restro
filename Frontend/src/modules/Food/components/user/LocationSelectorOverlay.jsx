@@ -78,6 +78,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   const [streetSearchQuery, setStreetSearchQuery] = useState("")
   const [isStreetFocused, setIsStreetFocused] = useState(false)
   const [areaManuallyCleared, setAreaManuallyCleared] = useState(false)
+  const [locationAccuracy, setLocationAccuracy] = useState(null)
   const [viewportMetrics, setViewportMetrics] = useState({
     height: null,
     offsetTop: 0,
@@ -548,7 +549,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         // Create map
         const map = new google.maps.Map(mapContainerRef.current, {
           center: initialLocation,
-          zoom: 15,
+          zoom: 17,
           disableDefaultUI: true, // Zomato-style clean look
           zoomControl: true,
           mapTypeControl: false,
@@ -594,7 +595,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         setTimeout(forceResize, 300)
         setTimeout(forceResize, 1000)
 
-        // Create Green Marker (locked to autocomplete selection)
+        // Create Green Marker (draggable for exact building/gate placement)
         const greenMarker = new google.maps.Marker({
           position: initialLocation,
           map: map,
@@ -603,13 +604,24 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
             scaledSize: new google.maps.Size(40, 40),
             anchor: new google.maps.Point(20, 40)
           },
-          draggable: false,
-          title: "Selected location"
+          draggable: true,
+          title: "Drag pin to exact location"
+        })
+
+        greenMarker.addListener("dragend", (e) => {
+          const lat = e?.latLng?.lat?.()
+          const lng = e?.latLng?.lng?.()
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
+          userMovedMapRef.current = true
+          setLocationAccuracy(null)
+          map.panTo({ lat, lng })
+          setMapPosition([lat, lng])
+          if (handleMapMoveEndRef.current) {
+            handleMapMoveEndRef.current(lat, lng)
+          }
         })
 
         greenMarkerRef.current = greenMarker
-
-        // Note: marker drag disabled; location updates only via autocomplete selection.
 
         // Function to create/update blue dot and accuracy circle
         const createBlueDotWithCircle = (position, accuracyValue) => {
@@ -621,6 +633,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
           }
 
           const accuracyRadius = Math.max(accuracyValue || 50, 20) // Minimum 20m
+          setLocationAccuracy(Number.isFinite(accuracyValue) ? Math.round(accuracyValue) : null)
 
           debugLog("?? Creating/updating blue dot:", {
             position: userPos,
@@ -1912,6 +1925,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       debugLog("?? Setting map position to:", [lat, lng])
       debugLog("?? Location accuracy:", locationData.accuracy ? `${locationData.accuracy}m` : "unknown")
       debugLog("?? Location timestamp:", locationData.timestamp || new Date().toISOString())
+      setLocationAccuracy(Number.isFinite(locationData.accuracy) ? Math.round(locationData.accuracy) : null)
       setMapPosition([lat, lng])
       toast.success("Location updated", { id: "current-location" })
 
@@ -1922,7 +1936,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
 
           // Pan to current location
           googleMapRef.current.panTo({ lat, lng })
-          googleMapRef.current.setZoom(17)
+          googleMapRef.current.setZoom(locationData.accuracy && locationData.accuracy > 150 ? 16 : 18)
 
           // Update green marker position
           if (greenMarkerRef.current) {
@@ -2602,12 +2616,13 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     }))
 
     if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      setLocationAccuracy(null)
       setMapPosition([lat, lng])
       if (googleMapRef.current && window.google?.maps) {
         try {
           window.google.maps.event.trigger(googleMapRef.current, "resize")
           googleMapRef.current.panTo({ lat, lng })
-          googleMapRef.current.setZoom(17)
+          googleMapRef.current.setZoom(18)
           if (greenMarkerRef.current) {
             greenMarkerRef.current.setPosition({ lat, lng })
           }
@@ -2699,9 +2714,13 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
             />
 
             {!mapLoading && GOOGLE_MAPS_API_KEY && (
-              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-                <span className="px-3 py-1 rounded-full bg-black/70 text-white text-[11px] font-medium shadow">
-                  Move map to adjust pin
+              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-[92%]">
+                <span className={`px-3 py-1 rounded-full text-white text-[11px] font-medium shadow whitespace-nowrap inline-block ${
+                  locationAccuracy && locationAccuracy > 150 ? "bg-amber-700/90" : "bg-black/70"
+                }`}>
+                  {locationAccuracy && locationAccuracy > 150
+                    ? "Approx. Wi-Fi location — drag pin to exact spot"
+                    : "Drag pin or move map to exact spot"}
                 </span>
               </div>
             )}
