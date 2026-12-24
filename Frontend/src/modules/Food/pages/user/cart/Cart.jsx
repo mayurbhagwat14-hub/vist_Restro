@@ -2967,7 +2967,8 @@ export default function Cart() {
                       ? completeMealConfig.categories
                       : ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"]
                     const tags = ["All", ...dynamicCats.filter((t) => menuSuggestions.some((s) => String(s._tag || "").toLowerCase() === String(t || "").toLowerCase()))]
-                    if (tags.length <= 2) return null
+                    if (tags.length <= 1) return null
+                    const activeFilter = tags.includes(suggestionFilter) ? suggestionFilter : "All"
                     return (
                       <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-4 md:-mx-6 px-4 md:px-6 mb-3">
                         {tags.map((t) => (
@@ -2975,7 +2976,7 @@ export default function Cart() {
                             key={t}
                             type="button"
                             onClick={() => setSuggestionFilter(t)}
-                            className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${suggestionFilter === t
+                            className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${activeFilter === t
                               ? "bg-[#5C381E] border-[#5C381E] text-white"
                               : "bg-white dark:bg-transparent border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}
                           >

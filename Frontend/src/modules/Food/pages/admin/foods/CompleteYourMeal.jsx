@@ -16,8 +16,32 @@ import { adminAPI } from "@food/api"
 
 const DEFAULT_CATEGORIES = ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"]
 
+const resolveFoodImage = (food) => {
+  if (!food) return ""
+  const raw =
+    (typeof food.image === "string" && food.image.trim()) ||
+    food.image?.url ||
+    (typeof food.imageUrl === "string" && food.imageUrl.trim()) ||
+    food.imageUrl?.url ||
+    (Array.isArray(food.images)
+      ? (typeof food.images[0] === "string" ? food.images[0] : food.images[0]?.url)
+      : "") ||
+    (typeof food.thumbnail === "string" && food.thumbnail.trim()) ||
+    ""
+  if (!raw) return ""
+  if (/^https?:\/\//i.test(raw) || raw.startsWith("data:") || raw.startsWith("blob:")) {
+    return raw
+  }
+  const base = String(import.meta.env.VITE_API_BASE_URL || "").replace(/\/api\/?$/, "")
+  if (base && raw.startsWith("/")) return `${base}${raw}`
+  return raw
+}
+
 function FoodThumb({ src, alt, className = "w-11 h-11" }) {
   const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setFailed(false)
+  }, [src])
   if (!src || failed) {
     return (
       <div className={`${className} rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0`}>
@@ -195,7 +219,7 @@ export default function CompleteYourMeal() {
       foodId,
       name: food.name || "",
       price: Number(food.price) || 0,
-      image: food.image || (Array.isArray(food.images) ? food.images[0] : "") || "",
+      image: resolveFoodImage(food),
       description: food.description || "",
       foodType: food.foodType || "Veg",
       categoryTag: tag,
@@ -442,7 +466,7 @@ export default function CompleteYourMeal() {
                   key={item.foodId}
                   className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50"
                 >
-                  <FoodThumb src={item.image} alt={item.name} className="w-12 h-12" />
+                  <FoodThumb src={resolveFoodImage(item)} alt={item.name} className="w-12 h-12" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-slate-900 truncate">{item.name}</p>
                     <p className="text-xs text-slate-500 truncate">
@@ -572,7 +596,7 @@ export default function CompleteYourMeal() {
                     key={id}
                     className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors"
                   >
-                    <FoodThumb src={food.image} alt={food.name} />
+                    <FoodThumb src={resolveFoodImage(food)} alt={food.name} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-slate-900 truncate">{food.name}</p>
                       <p className="text-xs text-slate-500 truncate">
