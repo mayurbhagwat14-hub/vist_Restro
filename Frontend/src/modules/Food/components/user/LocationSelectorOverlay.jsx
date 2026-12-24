@@ -2774,14 +2774,19 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                     )}
                 </div>
 
-                {/* Area Box (auto-filled from Map / GPS / Suggestion) */}
-                <div className="relative rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1c1c1e] px-3.5 pt-3 pb-2.5 min-h-[68px] flex items-center">
+                {/* Area Box (auto-filled from Map / GPS / Suggestion, and editable by typing) */}
+                <div className="relative rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1c1c1e] px-3.5 pt-3 pb-2">
                   <span className="absolute -top-2.5 left-3 bg-white dark:bg-[#1c1c1e] px-1 text-xs font-medium text-gray-500 dark:text-gray-400">
                     Area
                   </span>
-                  <p className="text-sm text-gray-600 dark:text-gray-300 leading-snug line-clamp-2">
-                    {autoAreaText}
-                  </p>
+                  <textarea
+                    rows={2}
+                    value={currentAddress || (autoAreaText === "Fetching your location..." ? "" : autoAreaText)}
+                    onChange={(e) => setCurrentAddress(e.target.value)}
+                    onFocus={handleFieldFocus}
+                    placeholder="Fetching your location... or type area manually"
+                    className="w-full resize-none bg-transparent text-sm text-gray-700 dark:text-gray-200 leading-snug focus:outline-none placeholder:text-gray-400"
+                  />
                 </div>
               </div>
             </div>
