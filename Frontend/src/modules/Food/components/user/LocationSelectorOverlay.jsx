@@ -88,6 +88,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   const streetInputRef = useRef(null)
   const areaInputRef = useRef(null)
   const suppressSuggestionFetchRef = useRef(false)
+  const tabDraftsRef = useRef({})
   const placesAutocompleteServiceRef = useRef(null)
   const placesDetailsServiceRef = useRef(null)
   const mapContainerRef = useRef(null)
@@ -2076,18 +2077,120 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     }
   }
 
+  const handleSwitchAddressTypeTab = (nextLabel) => {
+    const currentTab = addressFormData.label === "Work" ? "Office" : (addressFormData.label || "Home")
+    if (currentTab === nextLabel) return
+
+    // Save current tab's draft so switching between House / Office / Other never loses typed input
+    tabDraftsRef.current[currentTab] = {
+      houseNumber,
+      floorNumber,
+      customSaveAs,
+      street: addressFormData.street,
+      city: addressFormData.city,
+      state: addressFormData.state,
+      zipCode: addressFormData.zipCode,
+      currentAddress,
+      areaManuallyCleared,
+      mapPosition,
+    }
+
+    const savedDraft = tabDraftsRef.current[nextLabel]
+    if (savedDraft) {
+      setHouseNumber(savedDraft.houseNumber || "")
+      setFloorNumber(savedDraft.floorNumber || "")
+      setCustomSaveAs(savedDraft.customSaveAs || "")
+      setAreaManuallyCleared(Boolean(savedDraft.areaManuallyCleared))
+      setCurrentAddress(savedDraft.currentAddress || "")
+      setAddressFormData((prev) => ({
+        ...prev,
+        label: nextLabel,
+        street: savedDraft.street ?? prev.street,
+        city: savedDraft.city ?? prev.city,
+        state: savedDraft.state ?? prev.state,
+        zipCode: savedDraft.zipCode ?? prev.zipCode,
+      }))
+      if (Array.isArray(savedDraft.mapPosition) && Number.isFinite(savedDraft.mapPosition[0]) && Number.isFinite(savedDraft.mapPosition[1])) {
+        setMapPosition(savedDraft.mapPosition)
+        if (googleMapRef.current && window.google?.maps) {
+          try {
+            googleMapRef.current.panTo({ lat: savedDraft.mapPosition[0], lng: savedDraft.mapPosition[1] })
+            greenMarkerRef.current?.setPosition({ lat: savedDraft.mapPosition[0], lng: savedDraft.mapPosition[1] })
+          } catch {}
+        }
+      }
+      return
+    }
+
+    // If not editing a single specific address and this label already exists in saved addresses, prefill it
+    const existingForTab = !editingAddress
+      ? addresses.find((addr) => addr.label === nextLabel || (nextLabel === "Office" && addr.label === "Work"))
+      : null
+
+    if (existingForTab) {
+      const detailParts = String(existingForTab.additionalDetails || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+      const [hPart = "", fPart = ""] = detailParts
+      const lat = existingForTab.latitude ?? existingForTab.location?.coordinates?.[1]
+      const lng = existingForTab.longitude ?? existingForTab.location?.coordinates?.[0]
+      setHouseNumber(hPart)
+      setFloorNumber(fPart)
+      setCustomSaveAs("")
+      setAreaManuallyCleared(false)
+      setCurrentAddress([existingForTab.street, existingForTab.city, existingForTab.state, existingForTab.zipCode].filter(Boolean).join(", "))
+      setAddressFormData((prev) => ({
+        ...prev,
+        label: nextLabel,
+        street: existingForTab.street || prev.street,
+        city: existingForTab.city || prev.city,
+        state: existingForTab.state || prev.state,
+        zipCode: existingForTab.zipCode || prev.zipCode,
+      }))
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        setMapPosition([lat, lng])
+        if (googleMapRef.current && window.google?.maps) {
+          try {
+            googleMapRef.current.panTo({ lat, lng })
+            googleMapRef.current.setZoom(18)
+            greenMarkerRef.current?.setPosition({ lat, lng })
+          } catch {}
+        }
+      }
+      return
+    }
+
+    // Fresh tab: keep current map pin/street/area and clear only unit-specific inputs
+    setHouseNumber("")
+    setFloorNumber("")
+    setCustomSaveAs("")
+    setAddressFormData((prev) => ({ ...prev, label: nextLabel }))
+  }
+
   const handleAddressFormSubmit = async (e) => {
     e.preventDefault()
     let addressToSave = null
 
+    const currentLabel = addressFormData.label === "Work" ? "Office" : (addressFormData.label || "Home")
     const trimmedHouse = String(houseNumber || "").trim()
     const trimmedFloor = String(floorNumber || "").trim()
     if (!trimmedHouse) {
-      toast.error("Please enter House / Flat number")
+      toast.error(
+        currentLabel === "Office"
+          ? "Please enter Office / Shop / Cabin number"
+          : currentLabel === "Other"
+            ? "Please enter House / Landmark / Address line"
+            : "Please enter House / Flat number"
+      )
       return
     }
-    if (!trimmedFloor) {
-      toast.error("Please enter Floor")
+    if (currentLabel !== "Other" && !trimmedFloor) {
+      toast.error(
+        currentLabel === "Office"
+          ? "Please enter Floor / Tower"
+          : "Please enter Floor"
+      )
       return
     }
 
@@ -2144,7 +2247,8 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       const trimmedStreet = fallbackStreet
       const trimmedCity = fallbackCity
       const trimmedState = fallbackState
-      const combinedDetails = [trimmedHouse, trimmedFloor]
+      const trimmedCustomTag = normalizedLabel === "Other" ? String(customSaveAs || "").trim() : ""
+      const combinedDetails = [trimmedCustomTag, trimmedHouse, trimmedFloor]
         .filter(Boolean)
         .join(", ")
 
@@ -2218,6 +2322,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       setEditingAddress(null)
 
       // Reset form and close overlay to redirect user back to previous screen with saved address active
+      tabDraftsRef.current = {}
       setHouseNumber("")
       setFloorNumber("")
       setCustomSaveAs("")
@@ -2765,7 +2870,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                       <button
                         key={tab.id}
                         type="button"
-                        onClick={() => setAddressFormData((prev) => ({ ...prev, label: tab.id }))}
+                        onClick={() => handleSwitchAddressTypeTab(tab.id)}
                         className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-sm font-semibold transition-all ${
                           isSelected
                             ? "bg-[#141414] dark:bg-[#5C381E] text-white shadow-sm"
@@ -2779,10 +2884,16 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                   })}
                 </div>
 
-                {/* House / Flat number * */}
+                {/* House / Office / Landmark * */}
                 <Input
                   name="houseNumber"
-                  placeholder="House / Flat number *"
+                  placeholder={
+                    activeLabel === "Office"
+                      ? "Office / Shop / Cabin number *"
+                      : activeLabel === "Other"
+                        ? "House / Landmark / Address line *"
+                        : "House / Flat number *"
+                  }
                   value={houseNumber}
                   onChange={(e) => setHouseNumber(e.target.value)}
                   onFocus={handleFieldFocus}
@@ -2790,15 +2901,21 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                   required
                 />
 
-                {/* Floor * */}
+                {/* Floor (required for House & Office, optional for Other) */}
                 <Input
                   name="floorNumber"
-                  placeholder="Floor *"
+                  placeholder={
+                    activeLabel === "Office"
+                      ? "Floor / Tower *"
+                      : activeLabel === "Other"
+                        ? "Floor / Block (Optional)"
+                        : "Floor *"
+                  }
                   value={floorNumber}
                   onChange={(e) => setFloorNumber(e.target.value)}
                   onFocus={handleFieldFocus}
                   className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
-                  required
+                  required={activeLabel !== "Other"}
                 />
 
                 {/* Building / Street (auto-filled from fetched location, editable with Google Maps suggestions) */}
@@ -2973,8 +3090,14 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
 
                 <Input
                   name="customSaveAs"
-                  placeholder="Save address as *"
-                  value={customSaveAs || (activeLabel === "Home" ? "" : activeLabel)}
+                  placeholder={
+                    activeLabel === "Other"
+                      ? "Save address as (e.g. Hostel, Friend's Place)"
+                      : activeLabel === "Office"
+                        ? "Save address as (Office)"
+                        : "Save address as (House)"
+                  }
+                  value={customSaveAs}
                   onChange={(e) => setCustomSaveAs(e.target.value)}
                   onFocus={handleFieldFocus}
                   className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
