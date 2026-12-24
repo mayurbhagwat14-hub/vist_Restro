@@ -2494,6 +2494,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   const handleSelectStreetSuggestion = async (item) => {
     if (!item) return
     suppressSuggestionFetchRef.current = true
+    userMovedMapRef.current = true
     setKeywordAddressSuggestions([])
     setIsStreetFocused(false)
 
@@ -2543,6 +2544,25 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       } catch {}
     }
 
+    // Fallback: if Google getDetails didn't yield coordinates, resolve via Photon/Nominatim
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      try {
+        const fallbackRes = await searchAddressSuggestions({
+          query: display || street,
+          city: city || location?.city || "",
+          state: state || location?.state || "",
+          limit: 1,
+        })
+        if (fallbackRes[0]) {
+          lat = fallbackRes[0].lat
+          lng = fallbackRes[0].lng
+          if (!city) city = fallbackRes[0].address?.city || fallbackRes[0].address?.town || ""
+          if (!state) state = fallbackRes[0].address?.state || ""
+          if (!zipCode) zipCode = fallbackRes[0].address?.postcode || ""
+        }
+      } catch {}
+    }
+
     setAreaManuallyCleared(false)
     setCurrentAddress(display)
     setAddressFormData((prev) => ({
@@ -2557,6 +2577,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       setMapPosition([lat, lng])
       if (googleMapRef.current && window.google?.maps) {
         try {
+          window.google.maps.event.trigger(googleMapRef.current, "resize")
           googleMapRef.current.panTo({ lat, lng })
           googleMapRef.current.setZoom(17)
           if (greenMarkerRef.current) {
@@ -2566,6 +2587,20 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       }
     }
   }
+
+  // Keep green pin centered when map height resizes due to keyboard open/close
+  useEffect(() => {
+    if (!showAddressForm || !googleMapRef.current || !window.google?.maps) return
+    const timer = setTimeout(() => {
+      try {
+        window.google.maps.event.trigger(googleMapRef.current, "resize")
+        if (Number.isFinite(mapPosition?.[0]) && Number.isFinite(mapPosition?.[1])) {
+          googleMapRef.current.panTo({ lat: mapPosition[0], lng: mapPosition[1] })
+        }
+      } catch {}
+    }, 240)
+    return () => clearTimeout(timer)
+  }, [showAddressForm, viewportMetrics.keyboardOpen, mapPosition])
 
   if (!isOpen) return null
 
