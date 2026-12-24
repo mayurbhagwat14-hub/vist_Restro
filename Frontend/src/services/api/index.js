@@ -397,6 +397,12 @@ export const adminAPI = {
       { isActive: Boolean(isActive) },
       { contextModule: "admin" },
     ),
+  resetSubAdminPassword: (id, password) =>
+    apiClient.patch(
+      `/food/admin/sub-admins/${String(id)}/password`,
+      { password },
+      { contextModule: "admin" },
+    ),
   deleteSubAdmin: (id) =>
     apiClient.delete(`/food/admin/sub-admins/${String(id)}`, { contextModule: "admin" }),
   getSubAdminPermissionCatalog: () =>

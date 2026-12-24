@@ -39,6 +39,8 @@ const PATH_PREFIX_TO_SECTION = [
   { prefix: "/admin/food/delivery-order-reassignment-requests", section: "delivery_management" },
   { prefix: "/admin/food/food-approval", section: "food_management" },
   { prefix: "/admin/food/foods", section: "food_management" },
+  { prefix: "/admin/food/food/list", section: "food_management" },
+  { prefix: "/admin/food/complete-your-meal", section: "food_management" },
   { prefix: "/admin/food/addons", section: "food_management" },
   { prefix: "/admin/food/categories", section: "food_management" },
   { prefix: "/admin/food/zones", section: "zone_management" },
@@ -116,13 +118,8 @@ const ALWAYS_ALLOWED_FOR_SUB_ADMIN = new Set([
 ]);
 
 export function isSuperAdmin(adminUser) {
-  if (!adminUser) return true;
-  const type = String(adminUser?.adminType || "").trim().toLowerCase();
-  if (type === "super_admin" || type === "admin" || adminUser?.isSuperAdmin === true) return true;
-  const role = String(adminUser?.role || "").trim().toUpperCase();
-  if (role === "ADMIN" || role === "SUPER_ADMIN" || role === "SUPERADMIN") return true;
-  if (type === "sub_admin") return false;
-  return true;
+  // Sub-admins also carry role "ADMIN", so only adminType may decide this.
+  return String(adminUser?.adminType || "").trim().toLowerCase() !== "sub_admin";
 }
 
 export function getAdminPermissions(adminUser) {
@@ -148,7 +145,7 @@ export function canAccessAdminPath(pathname, action = "view") {
   if (!adminUser || isSuperAdmin(adminUser)) return true;
   const section = resolvePermissionSectionByPath(pathname);
   if (!section) {
-    return true;
+    return ALWAYS_ALLOWED_FOR_SUB_ADMIN.has(pathname.replace(/\/+$/, ""));
   }
   return canAdminAccess(adminUser, section, action);
 }
@@ -167,8 +164,7 @@ export function canCurrentAdminAction(action = "view", pathname = "") {
 export function findFirstAllowedAdminPath(adminUser) {
   const sectionHomePath = {
     dashboard: "/admin/food",
-    point_of_sale: "/admin/food/point-of-sale",
-    food_management: "/admin/food/food-approval",
+    food_management: "/admin/food/foods",
     restaurant_management: "/admin/food/restaurants",
     order_management: "/admin/food/orders/all",
     promotions_management: "/admin/food/coupons",
@@ -180,6 +176,11 @@ export function findFirstAllowedAdminPath(adminUser) {
     transaction_management: "/admin/food/restaurant-withdraws",
     banner_management: "/admin/food/hero-banner-management",
     pages_social_media: "/admin/food/pages-social-media/about",
+    zone_management: "/admin/food/zones",
+    service_management: "/admin/food/services",
+    grocery_management: "/admin/food/grocery-products",
+    accessories_management: "/admin/food/accessories-products",
+    system_settings: "/admin/food/business-setup",
   };
 
   if (isSuperAdmin(adminUser)) {

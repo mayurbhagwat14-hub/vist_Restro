@@ -6031,7 +6031,25 @@ export async function updateSubAdminStatus(id, isActive, actorId) {
         { new: true }
     ).select('-password').lean();
     if (!updated) throw new ValidationError('Sub-admin not found');
+    if (!updated.isActive) await FoodRefreshToken.deleteMany({ userId: updated._id });
     return updated;
+}
+
+export async function resetSubAdminPassword(id, rawPassword, actorId) {
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+        throw new ValidationError('Invalid sub-admin id');
+    }
+    const password = String(rawPassword || '').trim();
+    if (password.length < 8) {
+        throw new ValidationError('Password must be at least 8 characters');
+    }
+    const subAdmin = await FoodAdmin.findOne({ _id: id, adminType: 'sub_admin', isDeleted: false });
+    if (!subAdmin) throw new ValidationError('Sub-admin not found');
+    subAdmin.password = password; // hashed by the model's pre-save hook
+    subAdmin.updatedBy = actorId || null;
+    await subAdmin.save();
+    // Old sessions must log in again with the new password.
+    await FoodRefreshToken.deleteMany({ userId: subAdmin._id });
 }
 
 export async function deleteSubAdmin(id, actorId) {
@@ -6044,6 +6062,7 @@ export async function deleteSubAdmin(id, actorId) {
         { new: true }
     ).select('-password').lean();
     if (!updated) throw new ValidationError('Sub-admin not found');
+    await FoodRefreshToken.deleteMany({ userId: updated._id });
     return updated;
 }
 

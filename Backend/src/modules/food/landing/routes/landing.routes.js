@@ -1,5 +1,7 @@
 import express from 'express';
 import { upload } from '../../../../middleware/upload.js';
+import { authMiddleware } from '../../../../core/auth/auth.middleware.js';
+import { requireSectionByMethod } from '../../../../core/roles/adminPermission.middleware.js';
 import {
     listHeroBannersController,
     uploadHeroBannersController,
@@ -74,6 +76,12 @@ const router = express.Router();
 router.get('/pages/:key', getPublicPageController);
 // Public referral settings (no auth required).
 router.get('/referral-settings', getPublicReferralSettingsController);
+
+// Banner reads are public; every change needs an admin with banner permission.
+router.use(['/hero-banners', '/top-banners'], (req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    return authMiddleware(req, res, () => requireSectionByMethod('banner_management')(req, res, next));
+});
 
 // Admin hero banner management
 router.get('/hero-banners', listHeroBannersController);

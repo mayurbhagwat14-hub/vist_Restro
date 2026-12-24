@@ -21,6 +21,7 @@ import { authMiddleware } from '../core/auth/auth.middleware.js';
 import * as businessSettingsController from '../modules/food/admin/controllers/businessSettings.controller.js';
 import * as adminController from '../modules/food/admin/controllers/admin.controller.js';
 import { requireRoles } from '../core/roles/role.middleware.js';
+import { requireSectionByMethod } from '../core/roles/adminPermission.middleware.js';
 import { getQueuesController } from '../controllers/admin.controller.js';
 import webhookRoutes from '../core/payments/routes/webhook.routes.js'; // ✅ NEW
 import searchRoutes from '../modules/food/search/routes/search.routes.js';
@@ -64,10 +65,10 @@ router.get('/v1/food/admin/global-service-setting/public', businessSettingsContr
 router.use('/v1/food/admin', authMiddleware, requireRoles('ADMIN'), restaurantAdminRoutes);
 
 // 7. Grocery Admin API (Secured)
-router.use('/v1/grocery/admin', authMiddleware, requireRoles('ADMIN'), groceryAdminRoutes);
+router.use('/v1/grocery/admin', authMiddleware, requireRoles('ADMIN'), requireSectionByMethod('grocery_management'), groceryAdminRoutes);
 
 // 8. Services Admin API (Secured)
-router.use('/v1/services/admin', authMiddleware, requireRoles('ADMIN'), servicesAdminRoutes);
+router.use('/v1/services/admin', authMiddleware, requireRoles('ADMIN'), requireSectionByMethod('service_management'), servicesAdminRoutes);
 
 // 9. Services User API (Secured)
 router.use('/v1/services/user', authMiddleware, requireRoles('USER'), servicesUserRoutes);
@@ -76,7 +77,7 @@ router.use('/v1/services/user', authMiddleware, requireRoles('USER'), servicesUs
 router.use('/v1/services/public', servicesPublicRoutes);
 
 // 11. Accessories Admin API (Secured)
-router.use('/v1/accessories/admin', authMiddleware, requireRoles('ADMIN'), accessoriesAdminRoutes);
+router.use('/v1/accessories/admin', authMiddleware, requireRoles('ADMIN'), requireSectionByMethod('accessories_management'), accessoriesAdminRoutes);
 
 // 12. Accessories Public API
 router.use('/v1/accessories/public', accessoriesPublicRoutes);

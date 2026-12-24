@@ -513,6 +513,14 @@ export const refreshAccessToken = async (token) => {
       throw new AuthError("User account is deactivated");
     }
   }
+  // Disabled or deleted sub-admins lose their session on the next refresh.
+  if (payload?.role === ROLES.ADMIN) {
+    const admin = await FoodAdmin.findById(payload.userId).select("isActive isDeleted").lean();
+    if (!admin || admin.isDeleted || admin.isActive === false) {
+      await FoodRefreshToken.deleteOne({ token }).catch(() => {});
+      throw new AuthError("Admin account is inactive");
+    }
+  }
   // Blocked / rejected / deleted riders lose their session on the next refresh.
   if (payload?.role === DELIVERY_PARTNER_ROLE) {
     if (!(await isDeliveryPartnerActive(payload.userId))) {

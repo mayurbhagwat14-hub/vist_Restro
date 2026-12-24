@@ -277,6 +277,13 @@ export const adminSidebarMenu = [
   },
   {
     type: "section",
+    label: "ADMIN ACCESS",
+    items: [
+      { type: "link", label: "Sub Admins", path: "/admin/food/employees", icon: "UserCog" },
+    ],
+  },
+  {
+    type: "section",
     label: "SUPER POWERS",
     items: [
       { type: "link", label: "Feature Settings", path: "/admin/food/feature-settings", icon: "Settings" },

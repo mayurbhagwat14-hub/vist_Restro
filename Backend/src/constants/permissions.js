@@ -15,7 +15,11 @@ export const ADMIN_PERMISSION_SECTIONS = [
     'report_management',
     'transaction_management',
     'banner_management',
-    'pages_social_media'
+    'pages_social_media',
+    'service_management',
+    'grocery_management',
+    'accessories_management',
+    'system_settings'
 ];
 
 export const ADMIN_FULL_PERMISSIONS = Object.freeze(

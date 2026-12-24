@@ -1,6 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import { adminAPI } from "@food/api";
+
+const SECTION_LABELS = {
+  pages_social_media: "Pages & Social Media",
+  delivery_management: "Deliveryman Management",
+  zone_management: "Zone Setup",
+  promotions_management: "Offers & Coupons",
+  support_management: "User Feedback & Safety Reports",
+  customer_management: "Customers & Support Tickets",
+  transaction_management: "Restaurant Withdrawals",
+  system_settings: "System Settings (Fees, Coins, Notifications, Business Setup)",
+};
+
+const sectionLabel = (key) =>
+  SECTION_LABELS[key] || key.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+
+// Sections with no page in this panel.
+const HIDDEN_SECTIONS = new Set(["point_of_sale"]);
 
 export default function EmployeeRole() {
   const [searchParams] = useSearchParams();
@@ -19,12 +37,14 @@ export default function EmployeeRole() {
         adminAPI.getSubAdminPermissionCatalog(),
         adminAPI.getSubAdminById(subAdminId),
       ]);
-      const sections = catalogRes?.data?.data?.sections || [];
+      const sections = (catalogRes?.data?.data?.sections || []).filter((s) => !HIDDEN_SECTIONS.has(s.key));
       const actions = catalogRes?.data?.data?.actions || [];
       const sa = subAdminRes?.data?.data?.subAdmin || null;
       setCatalog({ sections, actions });
       setSubAdmin(sa);
       setPermissions(sa?.permissions || {});
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to load permissions");
     } finally {
       setLoading(false);
     }
@@ -39,9 +59,13 @@ export default function EmployeeRole() {
   const toggleAction = (sectionKey, action) => {
     setPermissions((prev) => {
       const current = Array.isArray(prev?.[sectionKey]) ? prev[sectionKey] : [];
-      const next = current.includes(action)
-        ? current.filter((it) => it !== action)
-        : [...current, action];
+      let next;
+      if (current.includes(action)) {
+        // Nothing else works without view, so removing it clears the row.
+        next = action === "view" ? [] : current.filter((it) => it !== action);
+      } else {
+        next = [...new Set([...current, "view", action])];
+      }
       return { ...prev, [sectionKey]: next };
     });
   };
@@ -58,7 +82,10 @@ export default function EmployeeRole() {
     setSaving(true);
     try {
       await adminAPI.updateSubAdminPermissions(subAdminId, permissions);
+      toast.success("Permissions saved");
       await load();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to save permissions");
     } finally {
       setSaving(false);
     }
@@ -71,7 +98,8 @@ export default function EmployeeRole() {
   return (
     <div className="p-4 lg:p-6 bg-slate-50 min-h-screen space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5">
-        <h1 className="text-2xl font-bold text-slate-900">Sub Admin Permission Matrix</h1>
+        <Link to="/admin/food/employees" className="text-sm text-slate-600 hover:underline">← Back to Sub Admins</Link>
+        <h1 className="mt-2 text-2xl font-bold text-slate-900">Sub Admin Permission Matrix</h1>
         <p className="text-sm text-slate-600 mt-1">{subAdmin ? `${subAdmin.name || "Unnamed"} (${subAdmin.email})` : "Loading sub-admin..."}</p>
       </div>
 
@@ -95,7 +123,7 @@ export default function EmployeeRole() {
                 const allChecked = catalog.actions.every((a) => selected.includes(a));
                 return (
                   <tr key={section.key} className="border-b border-slate-100">
-                    <td className="p-3 text-sm font-medium">{section.key}</td>
+                    <td className="p-3 text-sm font-medium">{sectionLabel(section.key)}</td>
                     <td className="p-3">
                       <input type="checkbox" checked={allChecked} onChange={(e) => toggleAllSection(section.key, e.target.checked)} />
                     </td>

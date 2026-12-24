@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Search, Shield, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
+import { KeyRound, Plus, Search, Shield, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
+import { toast } from "sonner";
 import { adminAPI } from "@food/api";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@food/components/ui/dialog";
 
 
 const ADMIN_FALLBACK_IMAGE = "data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2' ry='2'/%3E%3Ccircle cx='8.5' cy='8.5' r='1.5'/%3E%3Cpolyline points='21 15 16 10 5 21'/%3E%3C/svg%3E";
@@ -19,6 +21,17 @@ const hasSuspiciousEmailTld = (emailValue) => {
   return false;
 };
 
+const getPasswordError = (password) => {
+  if (!password) return "Password is required.";
+  if (password.length < 8) return "Password must be at least 8 characters.";
+  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password) || !/[^\w\s]/.test(password)) {
+    return "Use uppercase, lowercase, number, and special character.";
+  }
+  return "";
+};
+
+const errorMessage = (err, fallback) => err?.response?.data?.message || fallback;
+
 export default function EmployeeList() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -26,6 +39,10 @@ export default function EmployeeList() {
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [passwordTarget, setPasswordTarget] = useState(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
 
   const validateForm = (payload) => {
     const nextErrors = {};
@@ -54,13 +71,8 @@ export default function EmployeeList() {
       nextErrors.phone = "Enter a valid 10-digit Indian mobile number.";
     }
 
-    if (!password) {
-      nextErrors.password = "Password is required.";
-    } else if (password.length < 8) {
-      nextErrors.password = "Password must be at least 8 characters.";
-    } else if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password) || !/[^\w\s]/.test(password)) {
-      nextErrors.password = "Use uppercase, lowercase, number, and special character.";
-    }
+    const passwordIssue = getPasswordError(password);
+    if (passwordIssue) nextErrors.password = passwordIssue;
 
     return nextErrors;
   };
@@ -70,8 +82,9 @@ export default function EmployeeList() {
     try {
       const res = await adminAPI.getSubAdmins({ search });
       setItems(Array.isArray(res?.data?.data?.items) ? res.data.data.items : []);
-    } catch (_e) {
+    } catch (err) {
       setItems([]);
+      toast.error(errorMessage(err, "Failed to load sub admins"));
     } finally {
       setLoading(false);
     }
@@ -104,21 +117,57 @@ export default function EmployeeList() {
       await adminAPI.createSubAdmin(normalizedForm);
       setForm({ name: "", email: "", phone: "", password: "" });
       setErrors({});
+      toast.success("Sub admin created. Now set their permissions.");
       await load();
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to create sub admin"));
     } finally {
       setSaving(false);
     }
   };
 
   const toggleStatus = async (item) => {
-    await adminAPI.updateSubAdminStatus(item._id, !item.isActive);
-    await load();
+    try {
+      await adminAPI.updateSubAdminStatus(item._id, !item.isActive);
+      toast.success(item.isActive ? "Sub admin disabled" : "Sub admin enabled");
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to update status"));
+    }
   };
 
   const remove = async (item) => {
     if (!window.confirm(`Delete ${item.name || item.email}?`)) return;
-    await adminAPI.deleteSubAdmin(item._id);
-    await load();
+    try {
+      await adminAPI.deleteSubAdmin(item._id);
+      toast.success("Sub admin deleted");
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to delete sub admin"));
+    }
+  };
+
+  const openPasswordDialog = (item) => {
+    setNewPassword("");
+    setPasswordError("");
+    setPasswordTarget(item);
+  };
+
+  const savePassword = async (e) => {
+    e.preventDefault();
+    const issue = getPasswordError(newPassword);
+    setPasswordError(issue);
+    if (issue) return;
+    setSavingPassword(true);
+    try {
+      await adminAPI.resetSubAdminPassword(passwordTarget._id, newPassword);
+      toast.success("Password updated");
+      setPasswordTarget(null);
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to update password"));
+    } finally {
+      setSavingPassword(false);
+    }
   };
 
   return (
@@ -208,6 +257,9 @@ export default function EmployeeList() {
                   <Link to={`/admin/food/employee-role?id=${item._id}`} className="inline-flex items-center gap-1 px-3 py-2 border rounded-lg text-sm">
                     <Shield className="w-4 h-4" /> Permissions
                   </Link>
+                  <button onClick={() => openPasswordDialog(item)} className="px-3 py-2 border rounded-lg text-sm inline-flex items-center gap-1">
+                    <KeyRound className="w-4 h-4" /> Password
+                  </button>
                   <button onClick={() => toggleStatus(item)} className="px-3 py-2 border rounded-lg text-sm inline-flex items-center gap-1">
                     {item.isActive ? <ToggleRight className="w-4 h-4 text-green-600" /> : <ToggleLeft className="w-4 h-4 text-slate-500" />}
                     {item.isActive ? "Disable" : "Enable"}
@@ -222,6 +274,30 @@ export default function EmployeeList() {
           </div>
         )}
       </div>
+
+      <Dialog open={Boolean(passwordTarget)} onOpenChange={(open) => !open && !savingPassword && setPasswordTarget(null)}>
+        <DialogContent className="p-6">
+          <DialogHeader>
+            <DialogTitle>Set new password</DialogTitle>
+            <DialogDescription>{passwordTarget?.email} will need to log in again.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={savePassword} className="space-y-3">
+            <input
+              type="password"
+              autoComplete="new-password"
+              aria-label="New password"
+              placeholder="New password"
+              className="border rounded-lg px-3 py-2 w-full"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            {passwordError ? <p className="text-xs text-red-600">{passwordError}</p> : null}
+            <button disabled={savingPassword} className="px-4 py-2 bg-black text-white rounded-lg">
+              {savingPassword ? "Saving..." : "Save Password"}
+            </button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

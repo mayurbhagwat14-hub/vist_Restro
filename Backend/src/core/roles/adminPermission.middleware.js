@@ -1,8 +1,16 @@
 import { sendError } from '../../utils/response.js';
 import { FoodAdmin } from '../admin/admin.model.js';
 
-const isSuperAdmin = (admin) =>
-    !admin?.adminType || admin?.adminType === 'super_admin' || admin?.adminType === 'admin' || admin?.isSuperAdmin === true || admin?.role === 'ADMIN';
+// Sub-admins also carry role ADMIN, so only adminType may decide this.
+const isSuperAdmin = (admin) => !admin?.adminType || admin.adminType === 'super_admin';
+
+export const resolveActionByMethod = (method = '') => {
+    const normalized = String(method).toUpperCase();
+    if (normalized === 'POST') return 'create';
+    if (normalized === 'DELETE') return 'delete';
+    if (normalized === 'PATCH' || normalized === 'PUT') return 'edit';
+    return 'view';
+};
 
 const hasAction = (permissions, section, action) => {
     const actions = Array.isArray(permissions?.[section]) ? permissions[section] : [];
@@ -42,6 +50,10 @@ export const requireAdminPermission = (section, action = 'view') => async (req, 
         return sendError(res, 500, 'Permission check failed');
     }
 };
+
+/** Guards a whole router: GET needs view, POST create, PUT/PATCH edit, DELETE delete. */
+export const requireSectionByMethod = (section) => (req, res, next) =>
+    requireAdminPermission(section, resolveActionByMethod(req.method))(req, res, next);
 
 export const requireAnyAdminPermission = (rules = []) => async (req, res, next) => {
     try {

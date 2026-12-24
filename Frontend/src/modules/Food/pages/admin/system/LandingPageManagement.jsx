@@ -357,7 +357,7 @@ export default function LandingPageManagement() {
     if (!adminToken || adminToken.trim() === '' || adminToken === 'null' || adminToken === 'undefined') {
       // Token not found, return config without auth header (will be handled by error)
       debugWarn('[LandingPageManagement] Admin token not found!')
-      return additionalConfig
+      return { ...additionalConfig, contextModule: 'admin' }
     }
 
     // Merge headers properly - ensure Authorization is always set
@@ -368,6 +368,7 @@ export default function LandingPageManagement() {
 
     return {
       ...additionalConfig,
+      contextModule: 'admin',
       headers: mergedHeaders,
     }
   }

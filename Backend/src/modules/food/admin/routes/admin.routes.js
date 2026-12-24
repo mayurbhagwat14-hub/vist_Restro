@@ -13,7 +13,7 @@ import { getAdminPageController, upsertAdminPageController } from '../controller
 import * as adminWalletController from '../controllers/adminWallet.controller.js';
 import * as deliveryAreaController from '../controllers/deliveryArea.controller.js';
 import { FoodAdmin } from '../../../../core/admin/admin.model.js';
-import { requireAdminPermission, requireAnyAdminPermission } from '../../../../core/roles/adminPermission.middleware.js';
+import { requireAdminPermission, requireAnyAdminPermission, resolveActionByMethod } from '../../../../core/roles/adminPermission.middleware.js';
 import * as adminPromotionsController from '../controllers/adminPromotions.controller.js';
 import * as adminGroceryController from '../controllers/adminGrocery.controller.js';
 import * as adminGlobalOrdersController from '../controllers/adminGlobalOrders.controller.js';
@@ -41,6 +41,9 @@ router.use(async (req, _res, next) => {
         const admin = await FoodAdmin.findById(req.user?.userId)
             .select('adminType permissions isActive isDeleted')
             .lean();
+        if (!admin || admin.isDeleted || admin.isActive === false) {
+            return next(new AuthError('Admin account is inactive'));
+        }
         req.adminAccess = admin;
         return next();
     } catch (error) {
@@ -48,67 +51,86 @@ router.use(async (req, _res, next) => {
     }
 });
 
-const resolveSectionFromRequest = (path = '', method = '') => {
-    if (path.startsWith('/sub-admins')) return 'sub_admin_management';
-    if (path.startsWith('/restaurants') || path.startsWith('/restaurant-commissions') || path.startsWith('/restaurant-settings') || path.startsWith('/restaurant-subscription-settings') || path.startsWith('/restaurant-subscriptions')) return 'restaurant_management';
-    if (path === '/customers' && String(method).toUpperCase() === 'GET') return null;
-    if (path.startsWith('/customers') || path.startsWith('/support-tickets')) return 'customer_management';
-    if (path === '/zones' && String(method).toUpperCase() === 'GET') return null;
-    if (/^\/zones\/[^/]+$/.test(path) && String(method).toUpperCase() === 'GET') return null;
-    if (path === '/orders' && String(method).toUpperCase() === 'GET') return null;
-    if (path.startsWith('/zones')) return 'zone_management'; // keeping permission key for Zones
-    if (path.startsWith('/categories') || path.startsWith('/foods') || path.startsWith('/complete-your-meal')) return 'food_management';
-    if (path.startsWith('/offers')) return 'promotions_management';
-    if (path.startsWith('/delivery-areas')) return 'zone_management'; // Delivery Zone Setup
-    if (path.startsWith('/orders')) return 'order_management';
-    if (path.startsWith('/delivery') || path.startsWith('/delivery-cash-limit') || path.startsWith('/delivery-emergency-help') || path.startsWith('/delivery-partners')) return 'delivery_management';
-    if (path.startsWith('/feedback-experiences')) return 'report_management';
-    if (path.startsWith('/reports')) return 'report_management';
-    if (path.startsWith('/feature-settings') || path.startsWith('/business-settings') || path.startsWith('/power-scanning') || path.startsWith('/notifications') || path.startsWith('/coin-settings') || path.startsWith('/coin-requests')) return 'system_settings';
-    if (path.startsWith('/pages-social-media')) return 'pages_social_media';
-    if (path.startsWith('/sidebar-badges') || path.startsWith('/dashboard-stats')) return 'dashboard';
-    return null;
+// First path segment -> permission section. Anything missing here is super-admin only.
+const SECTION_BY_RESOURCE = {
+    'sidebar-badges': 'dashboard',
+    'dashboard-stats': 'dashboard',
+    categories: 'food_management',
+    foods: 'food_management',
+    'complete-your-meal': 'food_management',
+    restaurants: 'restaurant_management',
+    'restaurant-commissions': 'restaurant_management',
+    'restaurant-settings': 'restaurant_management',
+    'restaurant-subscription-settings': 'restaurant_management',
+    'restaurant-subscriptions': 'restaurant_management',
+    zones: 'zone_management',
+    'delivery-areas': 'zone_management',
+    orders: 'order_management',
+    offers: 'promotions_management',
+    campaigns: 'promotions_management',
+    cashbacks: 'promotions_management',
+    advertisements: 'promotions_management',
+    'referral-settings': 'referral_rewards',
+    customers: 'customer_management',
+    'support-tickets': 'customer_management',
+    wallet: 'customer_management',
+    delivery: 'delivery_management',
+    'delivery-cash-limit': 'delivery_management',
+    'delivery-emergency-help': 'delivery_management',
+    'delivery-partners': 'delivery_management',
+    'contact-messages': 'support_management',
+    'safety-emergency-reports': 'support_management',
+    reports: 'report_management',
+    'feedback-experiences': 'report_management',
+    'pages-social-media': 'pages_social_media',
+    grocery: 'grocery_management',
+    'fee-settings': 'system_settings',
+    'feature-settings': 'system_settings',
+    'business-settings': 'system_settings',
+    'power-scanning': 'system_settings',
+    notifications: 'system_settings',
+    'coin-settings': 'system_settings',
+    'coin-requests': 'system_settings',
 };
 
-const resolveActionByMethod = (method = '') => {
-    const normalized = String(method).toUpperCase();
-    if (normalized === 'GET') return 'view';
-    if (normalized === 'POST') return 'create';
-    if (normalized === 'DELETE') return 'delete';
-    if (normalized === 'PATCH' || normalized === 'PUT') return 'edit';
-    return 'view';
+// Lists that other sections' pages need for dropdowns and filters.
+const SHARED_READS = {
+    '/restaurants': ['restaurant_management', 'food_management', 'order_management', 'promotions_management', 'report_management', 'banner_management', 'point_of_sale'],
+    '/categories': ['food_management', 'promotions_management'],
 };
+
+// These have their own permission rules on the route itself.
+const ROUTE_GUARDED = [
+    ['GET', /^\/customers$/],
+    ['GET', /^\/zones(\/[^/]+)?$/],
+    ['GET', /^\/orders$/],
+    ['GET', /^\/global-orders$/],
+    ['GET', /^\/global-service-setting$/],
+    ['PATCH', /^\/global-service-setting$/],
+    // Same data is already served publicly; the sidebar needs it for every admin.
+    ['GET', /^\/(feature|business)-settings$/],
+];
 
 router.use((req, res, next) => {
-    const section = resolveSectionFromRequest(req.path, req.method);
-    if (!section) return next();
-    const action = resolveActionByMethod(req.method);
+    // Express matches routes case-insensitively, so compare in lower case.
+    const path = req.path.toLowerCase().replace(/\/+$/, '');
+    const method = req.method === 'HEAD' ? 'GET' : req.method;
+
+    if (ROUTE_GUARDED.some(([m, pattern]) => m === method && pattern.test(path))) return next();
+    if (method === 'GET' && SHARED_READS[path]) {
+        return requireAnyAdminPermission(SHARED_READS[path].map((section) => ({ section, action: 'view' })))(req, res, next);
+    }
+
+    const resource = path.split('/')[1] || '';
+    const section = path.startsWith('/wallet/withdraw-methods')
+        ? 'transaction_management'
+        : Object.hasOwn(SECTION_BY_RESOURCE, resource) ? SECTION_BY_RESOURCE[resource] : 'super_admin_only';
+
+    let action = resolveActionByMethod(method);
+    // POST on an existing order (refund, assign) or bulk approval changes a record, it does not create one.
+    if (method === 'POST' && (resource === 'orders' || path === '/foods/bulk-approve')) action = 'edit';
     return requireAdminPermission(section, action)(req, res, next);
 });
-
-router.use('/sub-admins', requireAdminPermission('sub_admin_management', 'view'));
-router.use(
-    '/customers',
-    requireAnyAdminPermission([
-        { section: 'customer_management', action: 'view' },
-        { section: 'report_management', action: 'view' },
-    ])
-);
-router.use('/support-tickets', requireAdminPermission('customer_management', 'view'));
-router.use('/categories', requireAdminPermission('food_management', 'view'));
-router.use('/foods', requireAdminPermission('food_management', 'view'));
-router.use('/complete-your-meal', requireAdminPermission('food_management', 'view'));
-router.use('/offers', requireAdminPermission('promotions_management', 'view'));
-router.use('/reports', requireAdminPermission('report_management', 'view'));
-router.use('/feature-settings', requireAdminPermission('system_settings', 'view'));
-router.use('/business-settings', requireAdminPermission('system_settings', 'view'));
-router.use('/power-scanning', requireAdminPermission('system_settings', 'view'));
-router.use('/coin-settings', requireAdminPermission('system_settings', 'view'));
-router.use('/coin-requests', requireAdminPermission('system_settings', 'view'));
-router.use('/notifications', requireAdminPermission('system_settings', 'view'));
-router.use('/pages-social-media', requireAdminPermission('pages_social_media', 'view'));
-router.use('/wallet', requireAdminPermission('system_settings', 'view')); // Using system_settings or maybe we should add transaction_management
-router.use('/sidebar-badges', requireAdminPermission('dashboard', 'view'));
 
 router.post('/sub-admins', requireAdminPermission('sub_admin_management', 'create'), adminController.createSubAdmin);
 router.get('/sub-admins', adminController.listSubAdmins);
@@ -117,6 +139,7 @@ router.get('/sub-admins/:id', adminController.getSubAdminDetails);
 router.patch('/sub-admins/:id', requireAdminPermission('sub_admin_management', 'edit'), adminController.updateSubAdminProfile);
 router.patch('/sub-admins/:id/permissions', requireAdminPermission('sub_admin_management', 'edit'), adminController.updateSubAdminPermissions);
 router.patch('/sub-admins/:id/status', requireAdminPermission('sub_admin_management', 'edit'), adminController.updateSubAdminStatus);
+router.patch('/sub-admins/:id/password', requireAdminPermission('sub_admin_management', 'edit'), adminController.resetSubAdminPassword);
 router.delete('/sub-admins/:id', requireAdminPermission('sub_admin_management', 'delete'), adminController.deleteSubAdmin);
 
 // ----- Admin Real-time Notifications -----

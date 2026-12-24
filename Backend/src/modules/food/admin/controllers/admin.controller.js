@@ -295,6 +295,16 @@ export async function updateSubAdminStatus(req, res, next) {
     }
 }
 
+export async function resetSubAdminPassword(req, res, next) {
+    try {
+        if (!ensureSuperAdmin(req, res)) return;
+        await adminService.resetSubAdminPassword(req.params.id, req.body?.password, req.user?.userId);
+        res.status(200).json({ success: true, message: 'Sub-admin password updated' });
+    } catch (error) {
+        next(error);
+    }
+}
+
 export async function deleteSubAdmin(req, res, next) {
     try {
         if (!ensureSuperAdmin(req, res)) return;
