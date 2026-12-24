@@ -240,18 +240,29 @@ export default function Cart() {
       return ""
     }
   })
-  const [showNoteInput, setShowNoteInput] = useState(() => {
+  const [showRestaurantNoteInput, setShowRestaurantNoteInput] = useState(() => {
     try {
       if (typeof window === "undefined") return false
       const raw = window.localStorage.getItem(CART_ORDER_NOTE_STORAGE_KEY)
       if (!raw) return false
       const stored = JSON.parse(raw)
-      const storedNote = String(stored?.note || "") + String(stored?.restaurantNote || "")
-      return Boolean(stored?.showNoteInput) || storedNote.trim().length > 0
+      return Boolean(stored?.showNoteInput) || String(stored?.restaurantNote || "").trim().length > 0
     } catch {
       return false
     }
   })
+  const [showDeliveryNoteInput, setShowDeliveryNoteInput] = useState(() => {
+    try {
+      if (typeof window === "undefined") return false
+      const raw = window.localStorage.getItem(CART_ORDER_NOTE_STORAGE_KEY)
+      if (!raw) return false
+      const stored = JSON.parse(raw)
+      return Boolean(stored?.showNoteInput) || String(stored?.note || "").trim().length > 0
+    } catch {
+      return false
+    }
+  })
+  const showNoteInput = showRestaurantNoteInput || showDeliveryNoteInput
   const [showShareModal, setShowShareModal] = useState(false)
   const [sharePayload, setSharePayload] = useState(null)
   const [isEditingRecipient, setIsEditingRecipient] = useState(false)
@@ -2223,7 +2234,9 @@ export default function Cart() {
         clearCart()
         setNote("")
         setRestaurantNote("")
-        setShowNoteInput(false)
+        setShowRestaurantNoteInput(false)
+        setShowDeliveryNoteInput(false)
+        setSendCutlery(true)
         try {
           window.localStorage.removeItem(CART_ORDER_NOTE_STORAGE_KEY)
         } catch {
@@ -2258,7 +2271,9 @@ export default function Cart() {
         clearCart()
         setNote("")
         setRestaurantNote("")
-        setShowNoteInput(false)
+        setShowRestaurantNoteInput(false)
+        setShowDeliveryNoteInput(false)
+        setSendCutlery(true)
         try {
           window.localStorage.removeItem(CART_ORDER_NOTE_STORAGE_KEY)
         } catch {
@@ -2387,8 +2402,10 @@ export default function Cart() {
               window.dispatchEvent(new CustomEvent('order-placed', { detail: { order } }))
               clearCart()
               setNote("")
-        setRestaurantNote("")
-              setShowNoteInput(false)
+              setRestaurantNote("")
+              setShowRestaurantNoteInput(false)
+              setShowDeliveryNoteInput(false)
+              setSendCutlery(true)
               try {
                 window.localStorage.removeItem(CART_ORDER_NOTE_STORAGE_KEY)
               } catch {
@@ -2746,21 +2763,47 @@ export default function Cart() {
               </div>
 
 
-              {/* Note & Cutlery */}
-              <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-4 rounded-2xl shadow-sm border border-slate-100 dark:border-gray-800 flex flex-col sm:flex-row gap-3">
-                <button
-                  onClick={() => setShowNoteInput(!showNoteInput)}
-                  className="flex-1 flex items-center gap-2 px-3 md:px-4 py-2 md:py-3 border border-gray-200 dark:border-gray-700 rounded-lg md:rounded-xl text-sm md:text-base text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
-                >
-                  <FileText className="h-4 w-4 md:h-5 md:w-5" />
-                  <span className="truncate">{restaurantNote || note || "Add instructions for restaurant & delivery partner"}</span>
-                </button>
+              {/* Separate Restaurant & Delivery Instructions + Cutlery */}
+              <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-4 rounded-2xl shadow-sm border border-slate-100 dark:border-gray-800 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowRestaurantNoteInput((v) => !v)}
+                    className={`flex items-center gap-2 px-3 md:px-4 py-2.5 border rounded-lg md:rounded-xl text-sm text-left transition-colors ${
+                      showRestaurantNoteInput || restaurantNote.trim()
+                        ? "border-[#5C381E]/50 bg-[#FFF8F0] dark:bg-[#5C381E]/10 text-[#5C381E] dark:text-[#C5A059]"
+                        : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+                    }`}
+                  >
+                    <Utensils className="h-4 w-4 shrink-0" />
+                    <span className="truncate font-medium">
+                      {restaurantNote.trim() ? `Restaurant: ${restaurantNote}` : "Add restaurant instructions"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowDeliveryNoteInput((v) => !v)}
+                    className={`flex items-center gap-2 px-3 md:px-4 py-2.5 border rounded-lg md:rounded-xl text-sm text-left transition-colors ${
+                      showDeliveryNoteInput || note.trim()
+                        ? "border-[#5C381E]/50 bg-[#FFF8F0] dark:bg-[#5C381E]/10 text-[#5C381E] dark:text-[#C5A059]"
+                        : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+                    }`}
+                  >
+                    <FileText className="h-4 w-4 shrink-0" />
+                    <span className="truncate font-medium">
+                      {note.trim() ? `Delivery: ${note}` : "Add delivery instructions"}
+                    </span>
+                  </button>
+                </div>
+
                 {activeCartTab === 'food' && (
                   <button
+                    type="button"
                     onClick={() => setSendCutlery(!sendCutlery)}
-                    className={`flex items-center gap-2 px-3 md:px-4 py-2 md:py-3 border rounded-lg md:rounded-xl text-sm md:text-base ${sendCutlery ? 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300' : 'border-[#5C381E] dark:border-[#5C381E]/50 text-[#5C381E] dark:text-[#5C381E] bg-[#FFF2EB] dark:bg-[#5C381E]/10'}`}
+                    className={`w-full flex items-center justify-center gap-2 px-3 md:px-4 py-2.5 border rounded-lg md:rounded-xl text-sm ${sendCutlery ? 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300' : 'border-[#5C381E] dark:border-[#5C381E]/50 text-[#5C381E] dark:text-[#C5A059] bg-[#FFF2EB] dark:bg-[#5C381E]/10'}`}
                   >
-                    <Utensils className="h-4 w-4 md:h-5 md:w-5" />
+                    <Utensils className="h-4 w-4" />
                     <span className="whitespace-nowrap">
                       {sendCutlery ? "Send cutlery" : "Don't send cutlery"}
                     </span>
@@ -2768,41 +2811,49 @@ export default function Cart() {
                 )}
               </div>
 
-              {/* Note Input */}
-              {showNoteInput && (
-                <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-3 md:py-4 rounded-lg md:rounded-xl border border-slate-100 dark:border-gray-800">
-                  <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Instructions for restaurant
-                  </p>
-                  <textarea
-                    value={restaurantNote}
-                    onChange={(e) => setRestaurantNote(e.target.value)}
-                    placeholder="Eg. Less spicy, no onion, extra chutney"
-                    className="w-full border border-gray-200 dark:border-gray-700 rounded-lg md:rounded-xl p-3 md:p-4 text-sm md:text-base resize-none h-20 md:h-24 focus:outline-none focus:border-[#5C381E] dark:focus:border-[#5C381E] bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-gray-100"
-                    maxLength={240}
-                  />
-                  <div className="mt-1 mb-4 flex justify-end">
-                    <span className="text-[11px] text-gray-400 dark:text-gray-500 whitespace-nowrap">{restaurantNote.length}/240</span>
-                  </div>
+              {/* Separate Restaurant & Delivery Instruction Inputs */}
+              {(showRestaurantNoteInput || showDeliveryNoteInput) && (
+                <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-3 md:py-4 rounded-lg md:rounded-xl border border-slate-100 dark:border-gray-800 space-y-4">
+                  {showRestaurantNoteInput && (
+                    <div>
+                      <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                        Instructions for restaurant (kitchen)
+                      </p>
+                      <textarea
+                        value={restaurantNote}
+                        onChange={(e) => setRestaurantNote(e.target.value)}
+                        placeholder="Eg. Less spicy, no onion, extra chutney"
+                        className="w-full border border-gray-200 dark:border-gray-700 rounded-lg md:rounded-xl p-3 md:p-4 text-sm md:text-base resize-none h-20 md:h-24 focus:outline-none focus:border-[#5C381E] dark:focus:border-[#5C381E] bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-gray-100"
+                        maxLength={240}
+                      />
+                      <div className="mt-1 flex justify-end">
+                        <span className="text-[11px] text-gray-400 dark:text-gray-500 whitespace-nowrap">{restaurantNote.length}/240</span>
+                      </div>
+                    </div>
+                  )}
 
-                  <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Instructions for delivery partner
-                  </p>
-                  <textarea
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Eg. Call when outside, ring bell once, leave at gate"
-                    className="w-full border border-gray-200 dark:border-gray-700 rounded-lg md:rounded-xl p-3 md:p-4 text-sm md:text-base resize-none h-20 md:h-24 focus:outline-none focus:border-[#5C381E] dark:focus:border-[#5C381E] bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-gray-100"
-                    maxLength={240}
-                  />
-                  <div className="mt-2 flex items-center justify-between gap-3">
-                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                      Both instructions are saved with your order.
-                    </p>
-                    <span className="text-[11px] text-gray-400 dark:text-gray-500 whitespace-nowrap">
-                      {note.length}/240
-                    </span>
-                  </div>
+                  {showDeliveryNoteInput && (
+                    <div>
+                      <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                        Instructions for delivery partner
+                      </p>
+                      <textarea
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder="Eg. Call when outside, ring bell once, leave at gate"
+                        className="w-full border border-gray-200 dark:border-gray-700 rounded-lg md:rounded-xl p-3 md:p-4 text-sm md:text-base resize-none h-20 md:h-24 focus:outline-none focus:border-[#5C381E] dark:focus:border-[#5C381E] bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-gray-100"
+                        maxLength={240}
+                      />
+                      <div className="mt-1 flex items-center justify-between gap-3">
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                          Shown to admin and delivery partner after order acceptance.
+                        </p>
+                        <span className="text-[11px] text-gray-400 dark:text-gray-500 whitespace-nowrap">
+                          {note.length}/240
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
