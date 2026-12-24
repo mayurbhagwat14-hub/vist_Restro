@@ -1470,9 +1470,16 @@ export default function Cart() {
         }
       })
 
-    if (completeMealConfig.includeMenuFallback === false || menuItems.length === 0) {
-      return curated.slice(0, 16)
+    // If admin has curated specific foods in Complete Your Meal, show ONLY those (no random fallback mixing)
+    if ((Array.isArray(completeMealConfig.items) && completeMealConfig.items.length > 0) || completeMealConfig.includeMenuFallback === false || menuItems.length === 0) {
+      return curated.slice(0, 24)
     }
+
+    const allowedCategorySet = new Set(
+      (Array.isArray(completeMealConfig.categories) ? completeMealConfig.categories : [])
+        .map((c) => String(c || "").trim().toLowerCase())
+        .filter(Boolean)
+    )
 
     // Order matters: drinks are checked first so "Cold Coffee with Ice Cream" / "Sweet Lassi" = Drink
     const CATEGORIES = [
@@ -1511,6 +1518,7 @@ export default function Cart() {
         if (pickImage(it)) score += 15
         return { ...it, _score: score, _tag: classify(it), _bestseller: isBestseller }
       })
+      .filter((it) => allowedCategorySet.size === 0 || allowedCategorySet.has(String(it._tag || "").toLowerCase()))
       .sort((a, b) => b._score - a._score)
 
     // Group by category, then round-robin so the row is a real mix
@@ -2953,14 +2961,12 @@ export default function Cart() {
                       </div>
                     </div>
                   </div>
-                  {/* Dynamic Category chips */}
+                  {/* Dynamic Category chips - strictly from Admin's Complete Your Meal categories */}
                   {menuSuggestions.length > 0 && (() => {
                     const dynamicCats = Array.isArray(completeMealConfig.categories) && completeMealConfig.categories.length > 0
                       ? completeMealConfig.categories
                       : ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"]
-                    const extraTags = menuSuggestions.map((s) => s._tag).filter((t) => t && !dynamicCats.includes(t))
-                    const orderedCats = [...new Set([...dynamicCats, ...extraTags])]
-                    const tags = ["All", ...orderedCats.filter((t) => menuSuggestions.some((s) => s._tag === t))]
+                    const tags = ["All", ...dynamicCats.filter((t) => menuSuggestions.some((s) => String(s._tag || "").toLowerCase() === String(t || "").toLowerCase()))]
                     if (tags.length <= 2) return null
                     return (
                       <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-4 md:-mx-6 px-4 md:px-6 mb-3">
