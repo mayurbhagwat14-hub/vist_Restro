@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from "react"
-import { ChevronLeft, ChevronRight, Plus, MapPin, MoreHorizontal, Navigation, Home, Building2, Briefcase, Phone, X, Crosshair, Check } from "lucide-react"
+import { ChevronLeft, ChevronRight, Plus, MapPin, MoreHorizontal, Navigation, Home, Building2, Briefcase, Phone, X, Crosshair, Check, Pencil } from "lucide-react"
 import { Button } from "@food/components/ui/button"
 import { Input } from "@food/components/ui/input"
 import { Label } from "@food/components/ui/label"
@@ -77,12 +77,15 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   const [customSaveAs, setCustomSaveAs] = useState("")
   const [streetSearchQuery, setStreetSearchQuery] = useState("")
   const [isStreetFocused, setIsStreetFocused] = useState(false)
+  const [areaManuallyCleared, setAreaManuallyCleared] = useState(false)
   const [viewportMetrics, setViewportMetrics] = useState({
     height: null,
     offsetTop: 0,
     keyboardOpen: false,
   })
   const formScrollRef = useRef(null)
+  const streetInputRef = useRef(null)
+  const areaInputRef = useRef(null)
   const suppressSuggestionFetchRef = useRef(false)
   const placesAutocompleteServiceRef = useRef(null)
   const placesDetailsServiceRef = useRef(null)
@@ -1107,6 +1110,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     setFloorNumber("")
     setCustomSaveAs("")
     setStreetSearchQuery("")
+    setAreaManuallyCleared(false)
     setKeywordAddressSuggestions([])
     setUseAccountDetails(true)
     setReceiverName(userProfile?.name || "")
@@ -2360,6 +2364,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     editingAddressRef.current = address
     setEditingAddress(address)
     setStreetSearchQuery("")
+    setAreaManuallyCleared(false)
     setKeywordAddressSuggestions([])
     if (Number.isFinite(Number(coords[1])) && Number.isFinite(Number(coords[0]))) {
       setMapPosition([Number(coords[1]), Number(coords[0])])
@@ -2538,6 +2543,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       } catch {}
     }
 
+    setAreaManuallyCleared(false)
     setCurrentAddress(display)
     setAddressFormData((prev) => ({
       ...prev,
@@ -2720,6 +2726,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                 {/* Building / Street (auto-filled from fetched location, editable with Google Maps suggestions) */}
                 <div className="relative">
                   <Input
+                    ref={streetInputRef}
                     name="street"
                     autoComplete="off"
                     placeholder="Building / Street (type for suggestions)"
@@ -2735,8 +2742,25 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                     onBlur={() => {
                       setTimeout(() => setIsStreetFocused(false), 180)
                     }}
-                    className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
+                    className={`h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm pl-4 ${addressFormData.street ? "pr-16" : "pr-4"}`}
                   />
+                  {addressFormData.street && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        suppressSuggestionFetchRef.current = true
+                        setAddressFormData((prev) => ({ ...prev, street: "" }))
+                        setStreetSearchQuery("")
+                        setKeywordAddressSuggestions([])
+                        setTimeout(() => streetInputRef.current?.focus(), 0)
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#5C381E] dark:text-[#C5A059] bg-[#FAF5ED] dark:bg-zinc-800 hover:bg-[#F2E8D9] border border-[#E8DEC8] dark:border-zinc-700 transition-colors"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>Edit</span>
+                    </button>
+                  )}
 
                   {isStreetFocused &&
                     streetSearchQuery.trim().length >= 3 &&
@@ -2774,19 +2798,44 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                     )}
                 </div>
 
-                {/* Area Box (auto-filled from Map / GPS / Suggestion, and editable by typing) */}
+                {/* Area Box (auto-filled from Map / GPS / Suggestion, with Edit button to clear & type) */}
                 <div className="relative rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1c1c1e] px-3.5 pt-3 pb-2">
                   <span className="absolute -top-2.5 left-3 bg-white dark:bg-[#1c1c1e] px-1 text-xs font-medium text-gray-500 dark:text-gray-400">
                     Area
                   </span>
-                  <textarea
-                    rows={2}
-                    value={currentAddress || (autoAreaText === "Fetching your location..." ? "" : autoAreaText)}
-                    onChange={(e) => setCurrentAddress(e.target.value)}
-                    onFocus={handleFieldFocus}
-                    placeholder="Fetching your location... or type area manually"
-                    className="w-full resize-none bg-transparent text-sm text-gray-700 dark:text-gray-200 leading-snug focus:outline-none placeholder:text-gray-400"
-                  />
+                  <div className="flex items-start gap-2">
+                    <textarea
+                      ref={areaInputRef}
+                      rows={2}
+                      value={
+                        areaManuallyCleared
+                          ? currentAddress
+                          : (currentAddress || (autoAreaText === "Fetching your location..." ? "" : autoAreaText))
+                      }
+                      onChange={(e) => {
+                        setAreaManuallyCleared(false)
+                        setCurrentAddress(e.target.value)
+                      }}
+                      onFocus={handleFieldFocus}
+                      placeholder="Type area, city, state, pincode..."
+                      className="flex-1 resize-none bg-transparent text-sm text-gray-700 dark:text-gray-200 leading-snug focus:outline-none placeholder:text-gray-400"
+                    />
+                    {(currentAddress || (!areaManuallyCleared && autoAreaText && autoAreaText !== "Fetching your location...")) && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setAreaManuallyCleared(true)
+                          setCurrentAddress("")
+                          setTimeout(() => areaInputRef.current?.focus(), 0)
+                        }}
+                        className="mt-0.5 flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#5C381E] dark:text-[#C5A059] bg-[#FAF5ED] dark:bg-zinc-800 hover:bg-[#F2E8D9] border border-[#E8DEC8] dark:border-zinc-700 transition-colors"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
