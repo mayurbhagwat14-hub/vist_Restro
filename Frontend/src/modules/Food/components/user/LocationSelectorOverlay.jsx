@@ -1761,47 +1761,89 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         let pointOfInterest = ""
         let premise = ""
 
-        try {
-          const response = await locationAPI.reverseGeocode(roundedLat, roundedLng)
-          const backendData = response?.data?.data
-          const result = backendData?.results?.[0] || backendData?.result?.[0] || null
-          if (result) {
-            formattedAddress = result.formatted_address || result.formattedAddress || ""
-            const addressComponents = result.address_components || {}
-            city = addressComponents.city || ""
-            state = addressComponents.state || ""
-            area = addressComponents.area || ""
-          } else {
-            // Fallback to direct Nominatim if backend returns nothing
-            debugLog("?? Backend reverse geocode returned no results, trying Nominatim fallback...")
-            const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${roundedLat}&lon=${roundedLng}&addressdetails=1`
-            const nomRes = await fetch(nominatimUrl, { headers: { Accept: "application/json" } })
-            const nomJson = await nomRes.json()
-            if (nomJson && nomJson.display_name) {
-              formattedAddress = nomJson.display_name
-              const a = nomJson.address || {}
-              city = a.city || a.town || a.village || ""
-              state = a.state || ""
-              area = a.suburb || a.neighbourhood || ""
-            }
-          }
-        } catch (backendError) {
-          debugError("? Backend reverse geocode failed, trying Nominatim fallback:", backendError)
+        // 1. Primary: Use Google Maps Geocoder API directly when Google Maps JS SDK is loaded
+        if (window.google?.maps?.Geocoder) {
           try {
-            const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${roundedLat}&lon=${roundedLng}&addressdetails=1`
-            const nomRes = await fetch(nominatimUrl, { headers: { Accept: "application/json" } })
-            const nomJson = await nomRes.json()
-            if (nomJson && nomJson.display_name) {
-              formattedAddress = nomJson.display_name
-              const a = nomJson.address || {}
-              city = a.city || a.town || a.village || ""
-              state = a.state || ""
-              area = a.suburb || a.neighbourhood || ""
+            const geocoder = new window.google.maps.Geocoder()
+            const geocodeRes = await new Promise((resolve) => {
+              geocoder.geocode({ location: { lat: roundedLat, lng: roundedLng } }, (results, status) => {
+                if (status === "OK" && Array.isArray(results) && results.length > 0) {
+                  resolve(results)
+                } else {
+                  resolve(null)
+                }
+              })
+            })
+            if (geocodeRes && geocodeRes.length > 0) {
+              // Prefer a street/premise/sublocality result over a pure plus_code result
+              const preferred =
+                geocodeRes.find((r) => !(r.types || []).includes("plus_code") && !/^[A-Z0-9]{4}\+[A-Z0-9]{2,}/.test(r.formatted_address || "")) ||
+                geocodeRes[0]
+              const comps = Array.isArray(preferred.address_components) ? preferred.address_components : []
+              const getComp = (type) => comps.find((c) => (c.types || []).includes(type))?.long_name || ""
+
+              pointOfInterest = getComp("point_of_interest") || getComp("establishment")
+              premise = getComp("premise") || getComp("subpremise")
+              streetNumber = getComp("street_number")
+              const route = getComp("route")
+              const sublocality = getComp("sublocality_level_1") || getComp("sublocality") || getComp("neighborhood")
+              street = [pointOfInterest || premise, streetNumber && route ? `${streetNumber} ${route}` : route, sublocality]
+                .filter((v, idx, arr) => v && arr.indexOf(v) === idx)
+                .slice(0, 2)
+                .join(", ")
+              area = sublocality || route || pointOfInterest || premise || ""
+              city = getComp("locality") || getComp("administrative_area_level_2") || ""
+              state = getComp("administrative_area_level_1") || ""
+              postalCode = getComp("postal_code") || ""
+              formattedAddress = String(preferred.formatted_address || "")
+                .replace(/^[A-Z0-9]{4}\+[A-Z0-9]{2,},?\s*/i, "")
+                .trim()
+            }
+          } catch {}
+        }
+
+        // 2. Fallback: Backend reverseGeocode -> Nominatim only if Google Geocoder yielded nothing
+        if (!formattedAddress && !city && !state) {
+          try {
+            const response = await locationAPI.reverseGeocode(roundedLat, roundedLng)
+            const backendData = response?.data?.data
+            const result = backendData?.results?.[0] || backendData?.result?.[0] || null
+            if (result) {
+              formattedAddress = result.formatted_address || result.formattedAddress || ""
+              const addressComponents = result.address_components || {}
+              city = addressComponents.city || ""
+              state = addressComponents.state || ""
+              area = addressComponents.area || ""
             } else {
+              const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${roundedLat}&lon=${roundedLng}&addressdetails=1`
+              const nomRes = await fetch(nominatimUrl, { headers: { Accept: "application/json" } })
+              const nomJson = await nomRes.json()
+              if (nomJson && nomJson.display_name) {
+                formattedAddress = nomJson.display_name
+                const a = nomJson.address || {}
+                city = a.city || a.town || a.village || ""
+                state = a.state || ""
+                area = a.suburb || a.neighbourhood || ""
+              }
+            }
+          } catch (backendError) {
+            debugError("? Backend reverse geocode failed, trying Nominatim fallback:", backendError)
+            try {
+              const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${roundedLat}&lon=${roundedLng}&addressdetails=1`
+              const nomRes = await fetch(nominatimUrl, { headers: { Accept: "application/json" } })
+              const nomJson = await nomRes.json()
+              if (nomJson && nomJson.display_name) {
+                formattedAddress = nomJson.display_name
+                const a = nomJson.address || {}
+                city = a.city || a.town || a.village || ""
+                state = a.state || ""
+                area = a.suburb || a.neighbourhood || ""
+              } else {
+                formattedAddress = coordLabel
+              }
+            } catch (nomError) {
               formattedAddress = coordLabel
             }
-          } catch (nomError) {
-             formattedAddress = coordLabel
           }
         }
 
