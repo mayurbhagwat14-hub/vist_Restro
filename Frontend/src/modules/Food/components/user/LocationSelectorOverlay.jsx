@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from "react"
+import { useNavigate } from "react-router-dom"
 import { ChevronLeft, ChevronRight, Plus, MapPin, MoreHorizontal, Navigation, Home, Building2, Briefcase, Phone, X, Crosshair, Check, Pencil } from "lucide-react"
 import { Button } from "@food/components/ui/button"
 import { Input } from "@food/components/ui/input"
@@ -8,6 +9,7 @@ import { useLocation as useGeoLocation } from "@food/hooks/useLocation"
 import { useProfile } from "@food/context/ProfileContext"
 import { toast } from "sonner"
 import { locationAPI, userAPI } from "@food/api"
+import { isModuleAuthenticated, getModuleToken } from "@food/utils/auth"
 import { getGoogleMapsLoader } from "@food/utils/googleMapsLoader"
 import { searchAddressSuggestions } from "@food/utils/addressAutocomplete"
 const debugLog = (...args) => {}
@@ -48,6 +50,7 @@ const getAddressIcon = (address) => {
 }
 
 export default function LocationSelectorOverlay({ isOpen, onClose }) {
+  const navigate = useNavigate()
   const { location, loading, requestLocation } = useGeoLocation()
   const { addresses = [], addAddress, updateAddress, deleteAddress, setDefaultAddress, userProfile } = useProfile()
   const [showAddressForm, setShowAddressForm] = useState(false)
@@ -2172,6 +2175,13 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     e.preventDefault()
     let addressToSave = null
 
+    if (!isModuleAuthenticated("user") && !getModuleToken("user")) {
+      toast.info("Please login to save your address")
+      onClose?.()
+      navigate("/food/user/auth/login")
+      return
+    }
+
     const currentLabel = addressFormData.label === "Work" ? "Office" : (addressFormData.label || "Home")
     const trimmedHouse = String(houseNumber || "").trim()
     const trimmedFloor = String(floorNumber || "").trim()
@@ -2182,14 +2192,6 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
           : currentLabel === "Other"
             ? "Please enter House / Landmark / Address line"
             : "Please enter House / Flat number"
-      )
-      return
-    }
-    if (currentLabel !== "Other" && !trimmedFloor) {
-      toast.error(
-        currentLabel === "Office"
-          ? "Please enter Floor / Tower"
-          : "Please enter Floor"
       )
       return
     }
@@ -2314,7 +2316,6 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
           const dHouse = String(draft?.houseNumber || "").trim()
           const dFloor = String(draft?.floorNumber || "").trim()
           if (!dHouse) continue
-          if (tabKey !== "Other" && !dFloor) continue
 
           const dCustomTag = tabKey === "Other" ? String(draft?.customSaveAs || "").trim() : ""
           const dDetails = [dCustomTag, dHouse, dFloor].filter(Boolean).join(", ")
@@ -2413,6 +2414,15 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         status: error.response?.status,
         addressData: addressToSave
       })
+
+      const rawErrMsg = String(error.response?.data?.message || error.message || "")
+      if (error.response?.status === 401 || /token|unauthorized|unauthenticated/i.test(rawErrMsg)) {
+        setLoadingAddress(false)
+        toast.info("Please login to save your address")
+        onClose?.()
+        navigate("/food/user/auth/login")
+        return
+      }
 
       // Show more detailed error message
       let errorMessage = "Failed to add address. Please try again."
@@ -2977,21 +2987,20 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                   required
                 />
 
-                {/* Floor (required for House & Office, optional for Other) */}
+                {/* Floor (optional for all address types) */}
                 <Input
                   name="floorNumber"
                   placeholder={
                     activeLabel === "Office"
-                      ? "Floor / Tower *"
+                      ? "Floor / Tower (Optional)"
                       : activeLabel === "Other"
                         ? "Floor / Block (Optional)"
-                        : "Floor *"
+                        : "Floor (Optional)"
                   }
                   value={floorNumber}
                   onChange={(e) => setFloorNumber(e.target.value)}
                   onFocus={handleFieldFocus}
                   className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
-                  required={activeLabel !== "Other"}
                 />
 
                 {/* Building / Street (auto-filled from fetched location, editable with Google Maps suggestions) */}
