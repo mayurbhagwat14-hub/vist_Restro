@@ -360,13 +360,11 @@ export default function AdminSidebar({ isOpen = false, onClose, onCollapseChange
       }
 
       if (section.type !== "section" || !Array.isArray(section.items)) return section
-      if (section.label === "GROCERY MANAGEMENT" && !groceryModuleEnabled) {
-        return null
-      }
-      if (section.label === "ACCESSORIES MANAGEMENT" && !accessoriesModuleEnabled) {
-        return null
-      }
-      if (section.label === "SERVICE MANAGEMENT" && !servicesModuleEnabled) {
+      if (
+        section.label === "GROCERY MANAGEMENT" ||
+        section.label === "ACCESSORIES MANAGEMENT" ||
+        section.label === "SERVICE MANAGEMENT"
+      ) {
         return null
       }
       return {
