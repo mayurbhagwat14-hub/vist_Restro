@@ -2481,10 +2481,20 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
 
   const handleFieldFocus = (e) => {
     const targetEl = e?.currentTarget
-    if (!targetEl) return
+    const scrollContainer = formScrollRef.current
+    if (!targetEl || !scrollContainer) return
     const scrollIntoPlace = () => {
       try {
-        targetEl.scrollIntoView({ behavior: "smooth", block: "center" })
+        const containerRect = scrollContainer.getBoundingClientRect()
+        const targetRect = targetEl.getBoundingClientRect()
+        const desiredTop = containerRect.top + containerRect.height * 0.35
+        const delta = targetRect.top - desiredTop
+        if (Math.abs(delta) > 12) {
+          scrollContainer.scrollTo({
+            top: Math.max(0, scrollContainer.scrollTop + delta),
+            behavior: "smooth",
+          })
+        }
       } catch {}
     }
     setTimeout(scrollIntoPlace, 140)
@@ -2611,9 +2621,11 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       ? {
           top: `${viewportMetrics.offsetTop}px`,
           height: `${viewportMetrics.height}px`,
-          maxHeight: `${viewportMetrics.height}px`,
         }
-      : undefined
+      : {
+          top: 0,
+          height: "100dvh",
+        }
 
     const autoAreaText =
       currentAddress ||
@@ -2633,7 +2645,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       <div
         key="location-details-view"
         style={containerStyle}
-        className="fixed left-0 right-0 top-0 bottom-0 z-[10000] bg-[#F5F5F7] dark:bg-[#0a0a0a] flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden"
+        className="fixed left-0 right-0 z-[10000] bg-[#F5F5F7] dark:bg-[#0a0a0a] flex flex-col overflow-hidden"
       >
         {/* Top Back Bar */}
         <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-b border-gray-100 dark:border-gray-800 px-4 py-2.5 flex items-center gap-3">
@@ -2651,36 +2663,37 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
           </h1>
         </div>
 
-        {/* Live Google Map at Top (auto-shrinks while typing so inputs stay visible) */}
+        {/* Single Smooth Scrollable Area (Map + Location Details + Receiver Details) */}
         <div
-          className="flex-shrink-0 relative bg-gray-200 dark:bg-gray-800 transition-all duration-200"
-          style={
-            isKeyboardOpen
-              ? { height: "96px", minHeight: "96px" }
-              : { height: "210px", minHeight: "190px" }
-          }
+          ref={formScrollRef}
+          className="flex-1 overflow-y-auto min-h-0 overscroll-y-contain"
+          style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-y" }}
         >
+          {/* Live Google Map at Top */}
           <div
-            ref={mapContainerRef}
-            className="w-full h-full"
-            style={{ width: "100%", height: "100%", touchAction: "none" }}
-          />
+            className="relative bg-gray-200 dark:bg-gray-800"
+            style={{ height: "210px" }}
+          >
+            <div
+              ref={mapContainerRef}
+              className="w-full h-full"
+              style={{ width: "100%", height: "100%", touchAction: "none" }}
+            />
 
-          {!mapLoading && GOOGLE_MAPS_API_KEY && !isKeyboardOpen && (
-            <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-              <span className="px-3 py-1 rounded-full bg-black/70 text-white text-[11px] font-medium shadow">
-                Move map to adjust pin
-              </span>
-            </div>
-          )}
+            {!mapLoading && GOOGLE_MAPS_API_KEY && (
+              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+                <span className="px-3 py-1 rounded-full bg-black/70 text-white text-[11px] font-medium shadow">
+                  Move map to adjust pin
+                </span>
+              </div>
+            )}
 
-          {mapLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 dark:bg-gray-900/80 z-20">
-              <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-[#5C381E]" />
-            </div>
-          )}
+            {mapLoading && (
+              <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 dark:bg-gray-900/80 z-20">
+                <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-[#5C381E]" />
+              </div>
+            )}
 
-          {!isKeyboardOpen && (
             <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10">
               <Button
                 type="button"
@@ -2692,16 +2705,9 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                 <span>Use current location</span>
               </Button>
             </div>
-          )}
-        </div>
+          </div>
 
-        {/* Scrollable Cards Area */}
-        <div
-          ref={formScrollRef}
-          className="flex-1 overflow-y-auto min-h-0 overscroll-contain px-4"
-          style={{ WebkitOverflowScrolling: "touch" }}
-        >
-          <form onSubmit={handleAddressFormSubmit} className={`space-y-5 pt-1 ${isKeyboardOpen ? "pb-8" : "pb-24"}`}>
+          <form onSubmit={handleAddressFormSubmit} className={`px-4 space-y-5 pt-4 ${isKeyboardOpen ? "pb-10" : "pb-24"}`}>
             {/* Location Details Section */}
             <div>
               <h2 className="text-[19px] font-bold text-gray-900 dark:text-white mb-3">
@@ -2853,7 +2859,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                       }}
                       onFocus={handleFieldFocus}
                       placeholder="Type area, city, state, pincode..."
-                      className="flex-1 resize-none bg-transparent text-sm text-gray-700 dark:text-gray-200 leading-snug focus:outline-none placeholder:text-gray-400"
+                      className="flex-1 resize-none overflow-hidden bg-transparent text-sm text-gray-700 dark:text-gray-200 leading-snug focus:outline-none placeholder:text-gray-400"
                     />
                     {(currentAddress || (!areaManuallyCleared && autoAreaText && autoAreaText !== "Fetching your location...")) && (
                       <button
