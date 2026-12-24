@@ -377,7 +377,7 @@ export default function Cart() {
   const [suggestionFilter, setSuggestionFilter] = useState("All")
   const [completeMealConfig, setCompleteMealConfig] = useState({
     isEnabled: true,
-    includeMenuFallback: true,
+    includeMenuFallback: false,
     title: "Complete your meal",
     subtitle: "Desserts, drinks, starters & more you may like",
     categories: ["Dessert", "Drink", "Starter", "Main", "Rice", "Bread", "Soup", "Side"],
@@ -393,7 +393,7 @@ export default function Cart() {
         if (active && cfg) {
           setCompleteMealConfig({
             isEnabled: cfg.isEnabled !== false,
-            includeMenuFallback: cfg.includeMenuFallback !== false,
+            includeMenuFallback: cfg.includeMenuFallback === true,
             title: cfg.title || "Complete your meal",
             subtitle: cfg.subtitle ?? "Desserts, drinks, starters & more you may like",
             categories: Array.isArray(cfg.categories) && cfg.categories.length > 0
@@ -1470,8 +1470,8 @@ export default function Cart() {
         }
       })
 
-    // If admin has curated specific foods in Complete Your Meal, show ONLY those (no random fallback mixing)
-    if ((Array.isArray(completeMealConfig.items) && completeMealConfig.items.length > 0) || completeMealConfig.includeMenuFallback === false || menuItems.length === 0) {
+    // If admin has curated specific foods in Complete Your Meal, OR fallback is disabled, show ONLY curated items
+    if (curated.length > 0 || completeMealConfig.includeMenuFallback !== true || menuItems.length === 0) {
       return curated.slice(0, 24)
     }
 
@@ -2946,7 +2946,7 @@ export default function Cart() {
               )}
 
               {/* Menu suggestions - dynamic Complete your meal */}
-              {completeMealConfig.isEnabled !== false && (loadingMenuSuggestions || menuSuggestions.length > 0) && activeCartTab !== 'grocery' && activeCartTab !== 'accessories' && (
+              {completeMealConfig.isEnabled !== false && menuSuggestions.length > 0 && activeCartTab !== 'grocery' && activeCartTab !== 'accessories' && (
                 <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-5 rounded-2xl shadow-sm border border-slate-100 dark:border-gray-800">
                   <div className="flex items-center justify-between mb-3 md:mb-4">
                     <div className="flex items-center gap-2 md:gap-3">

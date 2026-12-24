@@ -63,7 +63,7 @@ export default function CompleteYourMeal() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [isEnabled, setIsEnabled] = useState(true)
-  const [includeMenuFallback, setIncludeMenuFallback] = useState(true)
+  const [includeMenuFallback, setIncludeMenuFallback] = useState(false)
   const [title, setTitle] = useState("Complete your meal")
   const [subtitle, setSubtitle] = useState("Desserts, drinks, starters & more you may like")
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES)
@@ -102,7 +102,7 @@ export default function CompleteYourMeal() {
 
         const cfg = configRes?.data?.data || {}
         setIsEnabled(cfg.isEnabled !== false)
-        setIncludeMenuFallback(cfg.includeMenuFallback !== false)
+        setIncludeMenuFallback(cfg.includeMenuFallback === true)
         setTitle(cfg.title || "Complete your meal")
         setSubtitle(cfg.subtitle ?? "Desserts, drinks, starters & more you may like")
 
