@@ -56,6 +56,7 @@ router.get('/v1/food/admin/business-settings/public', businessSettingsController
 router.get('/v1/food/admin/power-scanning/public', businessSettingsController.getPowerScanningSettings);
 router.get('/v1/food/admin/restaurant-subscription-settings/public', adminController.getRestaurantSubscriptionSettings);
 router.get('/v1/food/admin/feature-settings/public', adminController.getFeatureSettings);
+router.get('/v1/food/admin/complete-your-meal/public', adminController.getCompleteYourMealSettings);
 router.get('/v1/food/admin/fee-settings/public', adminController.getFeeSettings);
 router.get('/v1/food/admin/global-service-setting/public', businessSettingsController.getGlobalServiceSetting);
 
