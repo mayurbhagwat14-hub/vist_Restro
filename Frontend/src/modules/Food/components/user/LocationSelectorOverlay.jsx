@@ -2264,10 +2264,18 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       }
 
       // Check if an address with the same label already exists
+      // For "Other" with a custom tag (e.g. "Hostel", "Gym"), allow saving multiple separate "Other" addresses
       const editingId = getAddressId(editingAddress)
-      const existingAddressWithSameLabel = addresses.find(
-        addr => addr.label === normalizedLabel && String(getAddressId(addr)) !== String(editingId || "")
-      )
+      const existingAddressWithSameLabel = addresses.find((addr) => {
+        if (String(getAddressId(addr)) === String(editingId || "")) return false
+        const addrLabel = addr.label === "Work" ? "Office" : addr.label
+        if (addrLabel !== normalizedLabel) return false
+        if (normalizedLabel === "Other" && trimmedCustomTag) {
+          const existingFirstPart = String(addr.additionalDetails || "").split(",")[0]?.trim().toLowerCase()
+          return existingFirstPart === trimmedCustomTag.toLowerCase()
+        }
+        return true
+      })
       const existingAddressId = existingAddressWithSameLabel?.id || existingAddressWithSameLabel?._id
 
       let savedAddress = null
@@ -2295,6 +2303,63 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         debugLog("?? Saving new address:", addressToSave)
         savedAddress = await addAddress(addressToSave)
         toast.success(`Address saved as ${normalizedLabel}!`)
+      }
+
+      // Also save any other tabs (House / Office / Other) that the user filled in this session
+      let extraSavedCount = 0
+      if (!editingId) {
+        const otherTabKeys = Object.keys(tabDraftsRef.current || {}).filter((k) => k !== normalizedLabel)
+        for (const tabKey of otherTabKeys) {
+          const draft = tabDraftsRef.current[tabKey]
+          const dHouse = String(draft?.houseNumber || "").trim()
+          const dFloor = String(draft?.floorNumber || "").trim()
+          if (!dHouse) continue
+          if (tabKey !== "Other" && !dFloor) continue
+
+          const dCustomTag = tabKey === "Other" ? String(draft?.customSaveAs || "").trim() : ""
+          const dDetails = [dCustomTag, dHouse, dFloor].filter(Boolean).join(", ")
+          const dLat = Array.isArray(draft?.mapPosition) && Number.isFinite(draft.mapPosition[0]) ? draft.mapPosition[0] : mapPosition[0]
+          const dLng = Array.isArray(draft?.mapPosition) && Number.isFinite(draft.mapPosition[1]) ? draft.mapPosition[1] : mapPosition[1]
+          const dStreet = String(draft?.street || trimmedStreet).trim()
+          const dCity = String(draft?.city || trimmedCity).trim()
+          const dState = String(draft?.state || trimmedState).trim()
+          const dZip = String(draft?.zipCode || addressFormData.zipCode || "").trim()
+
+          const draftPayload = {
+            label: tabKey,
+            street: dStreet,
+            additionalDetails: dDetails,
+            city: dCity,
+            state: dState,
+            zipCode: dZip,
+            latitude: dLat,
+            longitude: dLng,
+          }
+
+          const existingTabAddr = addresses.find((addr) => {
+            const aLabel = addr.label === "Work" ? "Office" : addr.label
+            if (aLabel !== tabKey) return false
+            if (tabKey === "Other" && dCustomTag) {
+              const firstPart = String(addr.additionalDetails || "").split(",")[0]?.trim().toLowerCase()
+              return firstPart === dCustomTag.toLowerCase()
+            }
+            return true
+          })
+          const existingTabId = existingTabAddr?.id || existingTabAddr?._id
+          try {
+            if (existingTabId) {
+              await updateAddress(existingTabId, draftPayload)
+            } else {
+              await addAddress(draftPayload)
+            }
+            extraSavedCount += 1
+          } catch (extraErr) {
+            debugWarn(`Failed to save extra draft for ${tabKey}:`, extraErr)
+          }
+        }
+        if (extraSavedCount > 0) {
+          toast.success(`Saved ${extraSavedCount + 1} addresses separately!`)
+        }
       }
 
       const savedAddressId = getAddressId(savedAddress) || editingId || existingAddressId
@@ -2866,6 +2931,9 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                   ].map((tab) => {
                     const IconComp = tab.icon
                     const isSelected = activeLabel === tab.id
+                    const hasSavedOrDraft =
+                      Boolean(tabDraftsRef.current?.[tab.id]?.houseNumber?.trim()) ||
+                      addresses.some((addr) => (addr.label === "Work" ? "Office" : addr.label) === tab.id)
                     return (
                       <button
                         key={tab.id}
@@ -2879,6 +2947,14 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                       >
                         <IconComp className="h-4 w-4" />
                         <span>{tab.label}</span>
+                        {hasSavedOrDraft && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isSelected ? "bg-emerald-400" : "bg-emerald-500"
+                            }`}
+                            title="Saved / filled"
+                          />
+                        )}
                       </button>
                     )
                   })}
