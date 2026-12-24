@@ -2077,8 +2077,22 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       return
     }
 
-    const fallbackCity = String(addressFormData.city || location?.city || "").trim()
-    const fallbackState = String(addressFormData.state || location?.state || "").trim()
+    const areaParts = String(currentAddress || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const fallbackCity = String(
+      addressFormData.city ||
+      location?.city ||
+      (areaParts.length >= 3 ? areaParts[areaParts.length - 3] : areaParts[areaParts.length - 2]) ||
+      "Barnala"
+    ).trim()
+    const fallbackState = String(
+      addressFormData.state ||
+      location?.state ||
+      (areaParts.length >= 2 ? areaParts[areaParts.length - 2].replace(/\d+/g, "").trim() : "") ||
+      "Punjab"
+    ).trim()
     const fallbackStreet = String(
       addressFormData.street ||
       currentAddress ||
@@ -2086,8 +2100,8 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       ""
     ).trim()
 
-    if (!fallbackStreet || !fallbackCity || !fallbackState) {
-      toast.error("Please select your area on the map")
+    if (!fallbackStreet) {
+      toast.error("Please enter Building / Street or Area")
       return
     }
 
@@ -2189,7 +2203,12 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       editingAddressRef.current = null
       setEditingAddress(null)
 
-      // Reset form
+      // Reset form and close overlay to redirect user back to previous screen with saved address active
+      setHouseNumber("")
+      setFloorNumber("")
+      setCustomSaveAs("")
+      setStreetSearchQuery("")
+      setAreaManuallyCleared(false)
       setAddressFormData({
         street: "",
         city: "",
@@ -2201,8 +2220,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       })
       setShowAddressForm(false)
       setLoadingAddress(false)
-
-      // Do not close overlay automatically so user returns to the 'Select a location' screen
+      onClose()
     } catch (error) {
       debugError("? Error saving address:", error)
       debugError("? Error details:", {
