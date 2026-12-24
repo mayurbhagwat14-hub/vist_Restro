@@ -70,12 +70,13 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   })
   const [loadingAddress, setLoadingAddress] = useState(false)
   const [mapLoading, setMapLoading] = useState(false)
-  const [showMapPicker, setShowMapPicker] = useState(false)
   const [useAccountDetails, setUseAccountDetails] = useState(true)
   const [receiverName, setReceiverName] = useState("")
   const [houseNumber, setHouseNumber] = useState("")
   const [floorNumber, setFloorNumber] = useState("")
   const [customSaveAs, setCustomSaveAs] = useState("")
+  const [streetSearchQuery, setStreetSearchQuery] = useState("")
+  const [isStreetFocused, setIsStreetFocused] = useState(false)
   const [viewportMetrics, setViewportMetrics] = useState({
     height: null,
     offsetTop: 0,
@@ -83,6 +84,8 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   })
   const formScrollRef = useRef(null)
   const suppressSuggestionFetchRef = useRef(false)
+  const placesAutocompleteServiceRef = useRef(null)
+  const placesDetailsServiceRef = useRef(null)
   const mapContainerRef = useRef(null)
   const googleMapRef = useRef(null) // Google Maps instance
   const greenMarkerRef = useRef(null) // Green marker for address selection
@@ -136,12 +139,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       setIsKeywordSearching(false)
       return
     }
-    const q = String(addressAutocompleteValue || "").trim()
-    if (!ENABLE_NOMINATIM_SEARCH) {
-      setKeywordAddressSuggestions([])
-      setIsKeywordSearching(false)
-      return
-    }
+    const q = String(streetSearchQuery || "").trim()
     if (q.length < 3) {
       setKeywordAddressSuggestions([])
       setIsKeywordSearching(false)
@@ -164,6 +162,48 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
               ? Number(mapPosition[1])
               : null)
 
+        // 1. Try Google Maps Places Autocomplete first when loaded
+        if (window.google?.maps?.places?.AutocompleteService && window.google?.maps?.places?.PlacesServiceStatus) {
+          if (!placesAutocompleteServiceRef.current) {
+            placesAutocompleteServiceRef.current = new window.google.maps.places.AutocompleteService()
+          }
+          const req = {
+            input: q,
+            componentRestrictions: { country: "in" },
+          }
+          if (Number.isFinite(refLat) && Number.isFinite(refLng) && window.google?.maps?.Circle) {
+            req.locationBias = new window.google.maps.Circle({
+              center: { lat: refLat, lng: refLng },
+              radius: 30000,
+            })
+          }
+          const googlePredictions = await new Promise((resolve) => {
+            placesAutocompleteServiceRef.current.getPlacePredictions(req, (items, status) => {
+              const ok = status === window.google.maps.places.PlacesServiceStatus.OK
+              resolve(ok && Array.isArray(items) ? items : [])
+            })
+          })
+          if (cancelled) return
+          if (googlePredictions.length > 0) {
+            setKeywordAddressSuggestions(
+              googlePredictions.slice(0, 6).map((p) => ({
+                id: `gp-${p.place_id}`,
+                placeId: p.place_id,
+                display: p.description || "",
+                mainText: p.structured_formatting?.main_text || p.description || "",
+                secondaryText: p.structured_formatting?.secondary_text || "",
+                source: "google",
+              }))
+            )
+            return
+          }
+        }
+
+        // 2. Fallback to Photon + Nominatim (India-only, city-biased)
+        if (!ENABLE_NOMINATIM_SEARCH) {
+          setKeywordAddressSuggestions([])
+          return
+        }
         const suggestions = await searchAddressSuggestions({
           query: q,
           lat: refLat,
@@ -188,7 +228,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       clearTimeout(t)
     }
   }, [
-    addressAutocompleteValue,
+    streetSearchQuery,
     showAddressForm,
     location?.latitude,
     location?.longitude,
@@ -470,7 +510,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
       return
     }
 
-    if (!showAddressForm || !showMapPicker || !mapContainerRef.current || !GOOGLE_MAPS_API_KEY) {
+    if (!showAddressForm || !mapContainerRef.current || !GOOGLE_MAPS_API_KEY) {
       return
     }
 
@@ -769,7 +809,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         }
       }
     }
-  }, [showAddressForm, showMapPicker, GOOGLE_MAPS_API_KEY])
+  }, [showAddressForm, GOOGLE_MAPS_API_KEY])
 
   // Keep latest live location in a ref (map init reads it without re-creating the map)
   useEffect(() => {
@@ -1063,10 +1103,11 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
   const handleAddAddress = () => {
     editingAddressRef.current = null
     setEditingAddress(null)
-    setShowMapPicker(false)
     setHouseNumber("")
     setFloorNumber("")
     setCustomSaveAs("")
+    setStreetSearchQuery("")
+    setKeywordAddressSuggestions([])
     setUseAccountDetails(true)
     setReceiverName(userProfile?.name || "")
     setShowAddressForm(true)
@@ -2318,7 +2359,8 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     const coords = address.location?.coordinates || []
     editingAddressRef.current = address
     setEditingAddress(address)
-    setShowMapPicker(false)
+    setStreetSearchQuery("")
+    setKeywordAddressSuggestions([])
     if (Number.isFinite(Number(coords[1])) && Number.isFinite(Number(coords[0]))) {
       setMapPosition([Number(coords[1]), Number(coords[0])])
     }
@@ -2444,9 +2486,84 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
     setTimeout(scrollIntoPlace, 340)
   }
 
+  const handleSelectStreetSuggestion = async (item) => {
+    if (!item) return
+    suppressSuggestionFetchRef.current = true
+    setKeywordAddressSuggestions([])
+    setIsStreetFocused(false)
+
+    let lat = item.lat
+    let lng = item.lng
+    let display = item.display || item.mainText || ""
+    let street = item.address?.road || item.address?.neighbourhood || item.address?.suburb || item.mainText || ""
+    let city = item.address?.city || item.address?.town || item.address?.village || ""
+    let state = item.address?.state || ""
+    let zipCode = item.address?.postcode || ""
+
+    if (item.source === "google" && item.placeId && window.google?.maps?.places?.PlacesService) {
+      try {
+        if (!placesDetailsServiceRef.current) {
+          const dummyDiv = document.createElement("div")
+          placesDetailsServiceRef.current = new window.google.maps.places.PlacesService(
+            googleMapRef.current || dummyDiv
+          )
+        }
+        const details = await new Promise((resolve) => {
+          placesDetailsServiceRef.current.getDetails(
+            { placeId: item.placeId, fields: ["geometry", "formatted_address", "address_components", "name"] },
+            (place, status) => {
+              if (status === window.google.maps.places.PlacesServiceStatus.OK && place) {
+                resolve(place)
+              } else {
+                resolve(null)
+              }
+            }
+          )
+        })
+        if (details) {
+          if (details.geometry?.location) {
+            lat = details.geometry.location.lat()
+            lng = details.geometry.location.lng()
+          }
+          display = details.formatted_address || display
+          const comps = Array.isArray(details.address_components) ? details.address_components : []
+          const getComp = (type) => comps.find((c) => c.types?.includes(type))?.long_name || ""
+          const route = getComp("route")
+          const sublocality = getComp("sublocality_level_1") || getComp("sublocality") || getComp("neighborhood")
+          street = [details.name, route, sublocality].filter((v, idx, arr) => v && arr.indexOf(v) === idx).slice(0, 2).join(", ") || street
+          city = getComp("locality") || getComp("administrative_area_level_2") || city
+          state = getComp("administrative_area_level_1") || state
+          zipCode = getComp("postal_code") || zipCode
+        }
+      } catch {}
+    }
+
+    setCurrentAddress(display)
+    setAddressFormData((prev) => ({
+      ...prev,
+      street: street || display.split(",")[0] || prev.street,
+      city: city || prev.city,
+      state: state || prev.state,
+      zipCode: zipCode || prev.zipCode,
+    }))
+
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      setMapPosition([lat, lng])
+      if (googleMapRef.current && window.google?.maps) {
+        try {
+          googleMapRef.current.panTo({ lat, lng })
+          googleMapRef.current.setZoom(17)
+          if (greenMarkerRef.current) {
+            greenMarkerRef.current.setPosition({ lat, lng })
+          }
+        } catch {}
+      }
+    }
+  }
+
   if (!isOpen) return null
 
-  // If showing address form, render either Map Pin Picker or clean Location Details form
+  // If showing address form, render Top Google Map + Location Details & Receiver Details form
   if (showAddressForm) {
     const isKeyboardOpen = viewportMetrics.keyboardOpen
     const containerStyle = viewportMetrics.height
@@ -2469,88 +2586,6 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         .join(", ") ||
       "Fetching your location..."
 
-    if (showMapPicker) {
-      return (
-        <div
-          key="map-picker-view"
-          style={containerStyle}
-          className="fixed left-0 right-0 top-0 bottom-0 z-[10000] bg-white dark:bg-[#0a0a0a] flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden"
-        >
-          {/* Header */}
-          <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-b border-gray-100 dark:border-gray-800 px-4 py-3 flex items-center gap-3">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowMapPicker(false)}
-              className="rounded-full hover:bg-gray-100 dark:hover:bg-gray-800"
-            >
-              <ChevronLeft className="h-6 w-6 text-gray-700 dark:text-gray-300" />
-            </Button>
-            <h1 className="text-lg font-bold text-gray-900 dark:text-white">
-              Pin delivery location
-            </h1>
-          </div>
-
-          {/* Full-screen Map */}
-          <div className="flex-1 relative bg-gray-200 dark:bg-gray-800 min-h-0">
-            <div
-              ref={mapContainerRef}
-              className="w-full h-full"
-              style={{ width: "100%", height: "100%", touchAction: "none" }}
-            />
-
-            {!mapLoading && GOOGLE_MAPS_API_KEY && (
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-                <span className="px-3 py-1.5 rounded-full bg-black/75 text-white text-xs font-medium shadow">
-                  Move the map to adjust the pin
-                </span>
-              </div>
-            )}
-
-            {mapLoading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 dark:bg-gray-900/80 z-20">
-                <div className="text-center">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#5C381E] mx-auto mb-2" />
-                  <p className="text-sm text-gray-600 dark:text-gray-400">Loading map...</p>
-                </div>
-              </div>
-            )}
-
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10">
-              <Button
-                type="button"
-                onClick={handleUseCurrentLocationForAddress}
-                disabled={mapLoading}
-                className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-gray-700 text-[#5C381E] dark:text-[#C5A059] hover:bg-gray-50 shadow-lg flex items-center gap-2 px-4 py-2 rounded-full"
-              >
-                <Crosshair className="h-4 w-4 flex-shrink-0" strokeWidth={2.5} />
-                <span className="font-semibold text-sm">Use current location</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* Selected Area Preview + Confirm */}
-          <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-t border-gray-200 dark:border-gray-800 px-4 py-4 pb-[calc(1rem+var(--app-safe-bottom))] space-y-3">
-            <div className="flex items-start gap-2.5">
-              <MapPin className="h-5 w-5 text-[#5C381E] dark:text-[#C5A059] mt-0.5 flex-shrink-0" />
-              <p className="text-sm text-gray-800 dark:text-gray-200 font-medium line-clamp-2">
-                {autoAreaText}
-              </p>
-            </div>
-            <Button
-              type="button"
-              onClick={() => setShowMapPicker(false)}
-              className="w-full h-12 text-base font-semibold rounded-xl text-white"
-              style={{ backgroundColor: "#141414" }}
-            >
-              Confirm Location
-            </Button>
-          </div>
-        </div>
-      )
-    }
-
     const activeLabel = addressFormData.label === "Work" ? "Office" : (addressFormData.label || "Home")
 
     return (
@@ -2560,7 +2595,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
         className="fixed left-0 right-0 top-0 bottom-0 z-[10000] bg-[#F5F5F7] dark:bg-[#0a0a0a] flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden"
       >
         {/* Top Back Bar */}
-        <div className="flex-shrink-0 px-4 pt-3 pb-1 flex items-center">
+        <div className="flex-shrink-0 bg-white dark:bg-[#1a1a1a] border-b border-gray-100 dark:border-gray-800 px-4 py-2.5 flex items-center gap-3">
           <Button
             type="button"
             variant="ghost"
@@ -2570,6 +2605,53 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
           >
             <ChevronLeft className="h-6 w-6 text-gray-900 dark:text-white" />
           </Button>
+          <h1 className="text-base font-bold text-gray-900 dark:text-white">
+            {editingAddress ? `Edit ${activeLabel} address` : "Location Details"}
+          </h1>
+        </div>
+
+        {/* Live Google Map at Top (auto-shrinks while typing so inputs stay visible) */}
+        <div
+          className="flex-shrink-0 relative bg-gray-200 dark:bg-gray-800 transition-all duration-200"
+          style={
+            isKeyboardOpen
+              ? { height: "96px", minHeight: "96px" }
+              : { height: "210px", minHeight: "190px" }
+          }
+        >
+          <div
+            ref={mapContainerRef}
+            className="w-full h-full"
+            style={{ width: "100%", height: "100%", touchAction: "none" }}
+          />
+
+          {!mapLoading && GOOGLE_MAPS_API_KEY && !isKeyboardOpen && (
+            <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+              <span className="px-3 py-1 rounded-full bg-black/70 text-white text-[11px] font-medium shadow">
+                Move map to adjust pin
+              </span>
+            </div>
+          )}
+
+          {mapLoading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 dark:bg-gray-900/80 z-20">
+              <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-[#5C381E]" />
+            </div>
+          )}
+
+          {!isKeyboardOpen && (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10">
+              <Button
+                type="button"
+                onClick={handleUseCurrentLocationForAddress}
+                disabled={mapLoading}
+                className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-gray-700 text-[#5C381E] dark:text-[#C5A059] hover:bg-gray-50 shadow-md flex items-center gap-1.5 px-3.5 py-1.5 h-8 rounded-full text-xs font-semibold"
+              >
+                <Crosshair className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={2.5} />
+                <span>Use current location</span>
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Scrollable Cards Area */}
@@ -2635,44 +2717,71 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
                   required
                 />
 
-                {/* Building / Street (auto-filled from fetched location, editable) */}
-                <Input
-                  name="street"
-                  placeholder="Building / Street"
-                  value={addressFormData.street}
-                  onChange={handleAddressFormChange}
-                  onFocus={handleFieldFocus}
-                  className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
-                />
-
-                {/* Area Box + Map Change Thumbnail */}
-                <div className="flex items-stretch gap-2.5 pt-1">
-                  <div className="relative flex-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1c1c1e] px-3.5 pt-3 pb-2.5 min-h-[82px] flex items-center">
-                    <span className="absolute -top-2.5 left-3 bg-white dark:bg-[#1c1c1e] px-1 text-xs font-medium text-gray-500 dark:text-gray-400">
-                      Area
-                    </span>
-                    <p className="text-sm text-gray-600 dark:text-gray-300 leading-snug line-clamp-3">
-                      {autoAreaText}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowMapPicker(true)}
-                    className="w-[88px] flex-shrink-0 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden relative flex flex-col items-center justify-center bg-[#F3F4F6] dark:bg-[#222225] hover:border-[#5C381E] transition-colors"
-                    style={{
-                      backgroundImage:
-                        "radial-gradient(#d1d5db 1px, transparent 1px), linear-gradient(135deg, #f8fafc 25%, #eef2f7 25%, #eef2f7 50%, #f8fafc 50%, #f8fafc 75%, #eef2f7 75%)",
-                      backgroundSize: "16px 16px, 28px 28px",
+                {/* Building / Street (auto-filled from fetched location, editable with Google Maps suggestions) */}
+                <div className="relative">
+                  <Input
+                    name="street"
+                    autoComplete="off"
+                    placeholder="Building / Street (type for suggestions)"
+                    value={addressFormData.street}
+                    onChange={(e) => {
+                      handleAddressFormChange(e)
+                      setStreetSearchQuery(e.target.value)
                     }}
-                  >
-                    <div className="w-7 h-7 rounded-full bg-orange-500 flex items-center justify-center shadow-md mb-1">
-                      <MapPin className="h-4 w-4 text-white" />
-                    </div>
-                    <span className="text-xs font-bold text-orange-600 dark:text-orange-400 bg-white/90 dark:bg-black/70 px-1.5 py-0.5 rounded">
-                      Change
-                    </span>
-                  </button>
+                    onFocus={(e) => {
+                      setIsStreetFocused(true)
+                      handleFieldFocus(e)
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => setIsStreetFocused(false), 180)
+                    }}
+                    className="h-12 rounded-xl bg-white dark:bg-[#1c1c1e] border-gray-200 dark:border-gray-700 text-sm px-4"
+                  />
+
+                  {isStreetFocused &&
+                    streetSearchQuery.trim().length >= 3 &&
+                    (isKeywordSearching || keywordAddressSuggestions.length > 0) && (
+                      <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1c1c1e] shadow-xl overflow-hidden max-h-56 overflow-y-auto">
+                        {isKeywordSearching && keywordAddressSuggestions.length === 0 && (
+                          <div className="px-3.5 py-2.5 text-xs text-gray-500 dark:text-gray-400">
+                            Searching places...
+                          </div>
+                        )}
+                        {keywordAddressSuggestions.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              void handleSelectStreetSuggestion(item)
+                            }}
+                            className="w-full text-left px-3.5 py-2.5 flex items-start gap-2.5 hover:bg-gray-50 dark:hover:bg-gray-800 border-b border-gray-100 dark:border-gray-800 last:border-b-0"
+                          >
+                            <MapPin className="h-4 w-4 text-[#5C381E] dark:text-[#C5A059] mt-0.5 flex-shrink-0" />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                                {item.mainText || item.display}
+                              </p>
+                              {(item.secondaryText || item.display) && (
+                                <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                                  {item.secondaryText || item.display}
+                                </p>
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                </div>
+
+                {/* Area Box (auto-filled from Map / GPS / Suggestion) */}
+                <div className="relative rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1c1c1e] px-3.5 pt-3 pb-2.5 min-h-[68px] flex items-center">
+                  <span className="absolute -top-2.5 left-3 bg-white dark:bg-[#1c1c1e] px-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+                    Area
+                  </span>
+                  <p className="text-sm text-gray-600 dark:text-gray-300 leading-snug line-clamp-2">
+                    {autoAreaText}
+                  </p>
                 </div>
               </div>
             </div>
