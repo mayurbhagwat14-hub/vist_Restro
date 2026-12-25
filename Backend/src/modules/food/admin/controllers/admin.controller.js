@@ -10,7 +10,8 @@ import { validateDeliveryCommissionRuleDto, validateOptionalStatusDto, validateR
 import { validateFeeSettingsUpsertDto } from '../validators/feeSettings.validator.js';
 import { validateDeliveryEmergencyHelpUpsertDto } from '../validators/deliveryEmergencyHelp.validator.js';
 import { validateReferralSettingsUpsertDto } from '../validators/referralSettings.validator.js';
-import { ADMIN_ACTIONS, ADMIN_PERMISSION_SECTIONS, sanitizeAdminPermissions } from '../../../../constants/permissions.js';
+import { sanitizeAdminPermissions } from '../../../../constants/permissions.js';
+import { isSuperAdmin } from '../../../../core/roles/adminPermission.middleware.js';
 // Decoupled delivery emergency service imports
 import { broadcastPublicUpdate } from '../../../../config/socket.js';
 
@@ -319,23 +320,10 @@ export async function getAdminPermissionCatalog(req, res, next) {
     try {
         if (!ensureSuperAdmin(req, res)) return;
         const data = adminService.getAdminPermissionCatalog();
-        const visibleActions = ADMIN_ACTIONS.filter((action) => action !== 'export');
-        const sections = Array.isArray(data?.sections)
-            ? data.sections.map((section) => ({
-                  ...section,
-                  actions: Array.isArray(section?.actions)
-                      ? section.actions.filter((action) => action !== 'export')
-                      : visibleActions,
-              }))
-            : [];
         res.status(200).json({
             success: true,
             message: 'Permission catalog fetched successfully',
-            data: {
-                actions: visibleActions,
-                sections,
-                supportedSections: ADMIN_PERMISSION_SECTIONS,
-            },
+            data,
         });
     } catch (error) {
         next(error);
@@ -1726,7 +1714,7 @@ export async function getCashLimitSettlements(req, res, next) {
 
 export async function getSidebarBadges(req, res, next) {
     try {
-        const counts = await adminService.getSidebarBadges();
+        const counts = await adminService.getSidebarBadges({ ordersOnly: !isSuperAdmin(req.adminAccess) });
         res.status(200).json({ success: true, counts });
     } catch (error) {
         next(error);

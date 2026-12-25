@@ -442,7 +442,14 @@ export const sendNotificationToOwners = async (targets = [], payload = {}) => {
 
 export const notifyAdminsSafely = async (payload = {}) => {
     try {
-        const admins = await FoodAdmin.find({ isActive: true }).select('_id').lean();
+        // Sub-admins manage orders only, so they get order pushes and nothing else.
+        const recipients = [{ adminType: { $ne: 'sub_admin' } }];
+        if (payload?.data?.type === 'order_created') {
+            recipients.push({ 'permissions.order_management': 'view' });
+        }
+        const admins = await FoodAdmin.find({ isActive: true, isDeleted: { $ne: true }, $or: recipients })
+            .select('_id')
+            .lean();
         if (!admins.length) return [];
         
         const targets = admins.map(a => ({

@@ -48,6 +48,7 @@ import { clearModuleAuth } from "@food/utils/auth";
 import { getCachedSettings, loadBusinessSettings } from "@food/utils/businessSettings";
 import useAdminNotifications from "@food/hooks/useAdminNotifications";
 import { adminAlertSound } from "@food/utils/adminAlertSound";
+import { isSuperAdmin } from "@food/utils/adminRbac";
 const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
 const debugError = (...args) => {}
@@ -83,6 +84,8 @@ export default function AdminNavbar({ onMenuClick }) {
   const [adminData, setAdminData] = useState(null);
   const [businessSettings, setBusinessSettings] = useState(() => getCachedSettings() || null);
   const searchInputRef = useRef(null);
+  // Search covers customers, restaurants and more, so sub-admins do not get it.
+  const canSearch = Boolean(adminData) && isSuperAdmin(adminData);
   const { items: adminNotifications, unreadCount, dismissOne, clearAll } = useAdminNotifications();
 
   // Load business settings
@@ -215,7 +218,7 @@ export default function AdminNavbar({ onMenuClick }) {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
-        setSearchOpen(true);
+        if (canSearch) setSearchOpen(true);
       }
       if (e.key === "Escape" && searchOpen) {
         setSearchOpen(false);
@@ -224,7 +227,7 @@ export default function AdminNavbar({ onMenuClick }) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [searchOpen]);
+  }, [searchOpen, canSearch]);
 
   // Focus search input when modal opens
   useEffect(() => {
@@ -318,30 +321,34 @@ export default function AdminNavbar({ onMenuClick }) {
           </div>
 
           {/* Center: Search Bar (Desktop) */}
-          <div className="flex-1 hidden md:flex justify-center max-w-md mx-4 lg:mx-8">
-            <button
-              onClick={() => setSearchOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-full bg-neutral-100 dark:bg-[#262626] text-neutral-600 dark:text-neutral-400 cursor-pointer hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors w-full border border-neutral-200 dark:border-neutral-800"
-            >
-              <Search className="w-4 h-4 text-neutral-700 dark:text-neutral-300" />
-              <span className="text-sm flex-1 text-left text-neutral-700 dark:text-neutral-300">Search</span>
-              <span className="text-xs px-2 py-0.5 rounded bg-white dark:bg-[#1a1a1a] text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-800">
-                Ctrl+K
-              </span>
-            </button>
-          </div>
+          {canSearch && (
+            <div className="flex-1 hidden md:flex justify-center max-w-md mx-4 lg:mx-8">
+              <button
+                onClick={() => setSearchOpen(true)}
+                className="flex items-center gap-2 px-4 py-2 rounded-full bg-neutral-100 dark:bg-[#262626] text-neutral-600 dark:text-neutral-400 cursor-pointer hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors w-full border border-neutral-200 dark:border-neutral-800"
+              >
+                <Search className="w-4 h-4 text-neutral-700 dark:text-neutral-300" />
+                <span className="text-sm flex-1 text-left text-neutral-700 dark:text-neutral-300">Search</span>
+                <span className="text-xs px-2 py-0.5 rounded bg-white dark:bg-[#1a1a1a] text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-800">
+                  Ctrl+K
+                </span>
+              </button>
+            </div>
+          )}
 
           {/* Right: User Profile & Actions */}
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* Mobile Search Icon Button */}
-            <button
-              onClick={() => setSearchOpen(true)}
-              type="button"
-              className="md:hidden h-9 w-9 rounded-full border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#262626] text-neutral-700 dark:text-neutral-300 flex items-center justify-center hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-              aria-label="Search"
-            >
-              <Search className="w-4 h-4" />
-            </button>
+            {canSearch && (
+              <button
+                onClick={() => setSearchOpen(true)}
+                type="button"
+                className="md:hidden h-9 w-9 rounded-full border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#262626] text-neutral-700 dark:text-neutral-300 flex items-center justify-center hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                aria-label="Search"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            )}
 
             {/* Theme Toggle Button */}
             <button

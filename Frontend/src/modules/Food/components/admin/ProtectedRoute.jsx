@@ -10,6 +10,8 @@ export default function ProtectedRoute({ children }) {
   const isAuthenticated = isModuleAuthenticated("admin")
   const [checking, setChecking] = useState(() => !isModuleAuthenticated("admin") || !getCurrentUser("admin"))
   const [authError, setAuthError] = useState(false)
+  // Re-runs the path check below once fresh permissions are stored.
+  const [, setProfileSyncedAt] = useState(0)
 
   useEffect(() => {
     let isMounted = true
@@ -35,6 +37,7 @@ export default function ProtectedRoute({ children }) {
         if (isMounted) {
           setAuthError(false)
           setChecking(false)
+          setProfileSyncedAt(Date.now())
         }
       } catch (_error) {
         if (_error?.response?.status === 401 || _error?.response?.status === 403) {

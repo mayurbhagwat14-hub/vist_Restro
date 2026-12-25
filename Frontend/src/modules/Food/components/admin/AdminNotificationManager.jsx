@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { API_BASE_URL } from "@food/api/config";
 import { adminAPI } from "@food/api";
 import { adminAlertSound } from "@food/utils/adminAlertSound";
+import { canCurrentAdminManageOrders } from "@food/utils/adminRbac";
 import AssignDeliveryPartnerModal from "@food/components/admin/orders/AssignDeliveryPartnerModal";
 
 // Food order id behind an order alert, or null when a rider cannot be assigned to it.
@@ -119,7 +120,7 @@ export default function AdminNotificationManager() {
       });
 
       // 2. Display actionable Sonner toast
-      const assignableOrderId = getAssignableOrderId(payload);
+      const assignableOrderId = canCurrentAdminManageOrders("edit") ? getAssignableOrderId(payload) : null;
       const viewOrder = {
         label: "View Order",
         onClick: () => {

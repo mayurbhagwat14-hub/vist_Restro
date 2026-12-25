@@ -22,6 +22,11 @@ export const ADMIN_PERMISSION_SECTIONS = [
     'system_settings'
 ];
 
+// Sub-admins only manage orders. Nothing outside this list can be granted to them.
+export const SUB_ADMIN_SECTIONS = ['order_management'];
+export const SUB_ADMIN_ACTIONS = ['view', 'edit', 'delete'];
+export const SUB_ADMIN_DEFAULT_PERMISSIONS = Object.freeze({ order_management: ['view', 'edit'] });
+
 export const ADMIN_FULL_PERMISSIONS = Object.freeze(
     Object.fromEntries(
         ADMIN_PERMISSION_SECTIONS.map((section) => [section, [...ADMIN_ACTIONS]])
@@ -31,11 +36,12 @@ export const ADMIN_FULL_PERMISSIONS = Object.freeze(
 const actionPriority = new Set(ADMIN_ACTIONS);
 const sectionPriority = new Set(ADMIN_PERMISSION_SECTIONS);
 
+/** Cleans a sub-admin's permissions; sections outside SUB_ADMIN_SECTIONS always come back empty. */
 export const sanitizeAdminPermissions = (raw = {}) => {
     const normalized = {};
 
     for (const section of ADMIN_PERMISSION_SECTIONS) {
-        const sectionActions = Array.isArray(raw?.[section]) ? raw[section] : [];
+        const sectionActions = SUB_ADMIN_SECTIONS.includes(section) && Array.isArray(raw?.[section]) ? raw[section] : [];
         normalized[section] = [...new Set(sectionActions.map((it) => String(it).trim().toLowerCase()))]
             .filter((it) => actionPriority.has(it));
     }

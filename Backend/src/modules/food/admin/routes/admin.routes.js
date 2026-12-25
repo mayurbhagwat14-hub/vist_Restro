@@ -95,7 +95,7 @@ const SECTION_BY_RESOURCE = {
 
 // Lists that other sections' pages need for dropdowns and filters.
 const SHARED_READS = {
-    '/restaurants': ['restaurant_management', 'food_management', 'order_management', 'promotions_management', 'report_management', 'banner_management', 'point_of_sale'],
+    '/restaurants': ['restaurant_management', 'food_management', 'promotions_management', 'report_management', 'banner_management', 'point_of_sale'],
     '/categories': ['food_management', 'promotions_management'],
 };
 
@@ -104,6 +104,9 @@ const ROUTE_GUARDED = [
     ['GET', /^\/customers$/],
     ['GET', /^\/zones(\/[^/]+)?$/],
     ['GET', /^\/orders$/],
+    ['GET', /^\/sidebar-badges$/],
+    ['GET', /^\/notifications\/history$/],
+    ['PATCH', /^\/notifications\/(read-all|[^/]+\/read)$/],
     ['GET', /^\/global-orders$/],
     ['GET', /^\/global-service-setting$/],
     ['PATCH', /^\/global-service-setting$/],
@@ -143,9 +146,11 @@ router.patch('/sub-admins/:id/password', requireAdminPermission('sub_admin_manag
 router.delete('/sub-admins/:id', requireAdminPermission('sub_admin_management', 'delete'), adminController.deleteSubAdmin);
 
 // ----- Admin Real-time Notifications -----
-router.get('/notifications/history', adminNotificationController.getAdminNotificationsController);
-router.patch('/notifications/read-all', adminNotificationController.markAllNotificationsAsReadController);
-router.patch('/notifications/:id/read', adminNotificationController.markNotificationAsReadController);
+// Sub-admins with order access see order notifications only (scoped in the controller).
+const requireOrderView = requireAdminPermission('order_management', 'view');
+router.get('/notifications/history', requireOrderView, adminNotificationController.getAdminNotificationsController);
+router.patch('/notifications/read-all', requireOrderView, adminNotificationController.markAllNotificationsAsReadController);
+router.patch('/notifications/:id/read', requireOrderView, adminNotificationController.markNotificationAsReadController);
 router.delete('/notifications/clear-all', adminNotificationController.clearAllNotificationsController);
 
 // ----- Broadcast Notifications -----
@@ -462,6 +467,6 @@ router.delete('/restaurant-commissions/:id', adminController.deleteRestaurantCom
 router.patch('/restaurant-commissions/:id/status', adminController.toggleRestaurantCommissionStatus);
 router.patch('/restaurant-commissions/:id/toggle', adminController.toggleRestaurantCommissionStatus);
 
-router.get('/sidebar-badges', adminController.getSidebarBadges);
+router.get('/sidebar-badges', requireOrderView, adminController.getSidebarBadges);
 
 export default router;

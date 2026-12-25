@@ -43,7 +43,14 @@ import { GroceryProduct } from '../models/groceryProduct.model.js';
 import { AccessoriesProduct } from '../../../accessories/models/accessoriesProduct.model.js';
 import { ServiceBooking } from '../../../../modules/services/models/serviceBooking.model.js';
 const getAdminRestaurantSubscriptionHistoryFromRestaurant = async () => [];
-import { ADMIN_FULL_PERMISSIONS, isValidPermissionPayload, sanitizeAdminPermissions } from '../../../../constants/permissions.js';
+import {
+    SUB_ADMIN_ACTIONS,
+    SUB_ADMIN_DEFAULT_PERMISSIONS,
+    SUB_ADMIN_SECTIONS,
+    isValidPermissionPayload,
+    sanitizeAdminPermissions
+} from '../../../../constants/permissions.js';
+import { syncSubAdminRooms } from '../../../../config/socket.js';
 import {
     backfillLegacyCategoryWorkflow,
     categoryAllowsFoodType,
@@ -5765,8 +5772,16 @@ export async function getCashLimitSettlements(query = {}) {
     };
 }
 
-export async function getSidebarBadges() {
+export async function getSidebarBadges({ ordersOnly = false } = {}) {
     try {
+        if (ordersOnly) {
+            const [orders, offlinePayments] = await Promise.all([
+                FoodOrder.countDocuments({ orderStatus: 'pending' }),
+                FoodOrder.countDocuments({ paymentMethod: 'offline_payment', orderStatus: 'pending' })
+            ]);
+            return { orders, offlinePayments };
+        }
+
         const [
             pendingRestaurants,
             pendingDeliveryPartners,
@@ -5932,8 +5947,13 @@ export async function createSubAdmin(payload = {}, actorId) {
     }
 
     const existing = await FoodAdmin.findOne({ email }).lean();
-    if (existing) {
+    const isDeletedSubAdmin = existing?.adminType === 'sub_admin' && existing.isDeleted;
+    if (existing && !isDeletedSubAdmin) {
         throw new ValidationError('Admin with this email already exists');
+    }
+    if (isDeletedSubAdmin) {
+        // Emails are unique, so free this one up from the deleted account.
+        await FoodAdmin.updateOne({ _id: existing._id }, { $set: { email: `deleted-${existing._id}-${email}` } });
     }
 
     const subAdmin = await FoodAdmin.create({
@@ -5943,7 +5963,7 @@ export async function createSubAdmin(payload = {}, actorId) {
         phone: String(payload.phone || '').trim(),
         role: 'ADMIN',
         adminType: 'sub_admin',
-        permissions: {},
+        permissions: SUB_ADMIN_DEFAULT_PERMISSIONS,
         isActive: true,
         isDeleted: false,
         createdBy: actorId || null,
@@ -6018,6 +6038,7 @@ export async function updateSubAdminPermissions(id, rawPermissions = {}, actorId
         { new: true }
     ).select('-password').lean();
     if (!updated) throw new ValidationError('Sub-admin not found');
+    syncSubAdminRooms(updated);
     return updated;
 }
 
@@ -6031,6 +6052,7 @@ export async function updateSubAdminStatus(id, isActive, actorId) {
         { new: true }
     ).select('-password').lean();
     if (!updated) throw new ValidationError('Sub-admin not found');
+    syncSubAdminRooms(updated);
     if (!updated.isActive) await FoodRefreshToken.deleteMany({ userId: updated._id });
     return updated;
 }
@@ -6062,17 +6084,16 @@ export async function deleteSubAdmin(id, actorId) {
         { new: true }
     ).select('-password').lean();
     if (!updated) throw new ValidationError('Sub-admin not found');
+    syncSubAdminRooms(updated);
     await FoodRefreshToken.deleteMany({ userId: updated._id });
     return updated;
 }
 
 export function getAdminPermissionCatalog() {
     return {
-        actions: ['view', 'create', 'edit', 'delete', 'export'],
-        sections: Object.keys(ADMIN_FULL_PERMISSIONS).map((section) => ({
-            key: section,
-            actions: ADMIN_FULL_PERMISSIONS[section],
-        })),
+        actions: SUB_ADMIN_ACTIONS,
+        sections: SUB_ADMIN_SECTIONS.map((section) => ({ key: section, actions: SUB_ADMIN_ACTIONS })),
+        supportedSections: SUB_ADMIN_SECTIONS,
     };
 }
 

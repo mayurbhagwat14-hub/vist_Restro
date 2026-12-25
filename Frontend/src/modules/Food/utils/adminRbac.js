@@ -92,8 +92,8 @@ const PATH_PREFIX_TO_SECTION = [
   { prefix: "/admin/food/power-scanning", section: "system_settings" },
   { prefix: "/admin/food/business-setup", section: "system_settings" },
   { prefix: "/admin/food/broadcast-notification", section: "system_settings" },
+  { prefix: "/admin/food/notifications", section: "order_management" },
   { prefix: "/admin/food/notification", section: "system_settings" },
-  { prefix: "/admin/food/notifications", section: "system_settings" },
   { prefix: "/admin/food/notification-channels", section: "system_settings" },
   { prefix: "/admin/food/coin-settings", section: "system_settings" },
   { prefix: "/admin/food/coin-requests", section: "system_settings" },
@@ -132,6 +132,11 @@ export function canAdminAccess(adminUser, section, action = "view") {
   const permissions = getAdminPermissions(adminUser);
   const actions = Array.isArray(permissions?.[section]) ? permissions[section] : [];
   return actions.includes(action);
+}
+
+/** Whether the signed-in admin may do this to orders, from any page. */
+export function canCurrentAdminManageOrders(action = "edit") {
+  return canAdminAccess(getCurrentUser("admin"), "order_management", action);
 }
 
 export function resolvePermissionSectionByPath(pathname = "") {
