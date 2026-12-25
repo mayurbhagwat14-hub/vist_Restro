@@ -117,7 +117,7 @@ export default function EmployeeList() {
       await adminAPI.createSubAdmin(normalizedForm);
       setForm({ name: "", email: "", phone: "", password: "" });
       setErrors({});
-      toast.success("Sub admin created. Now set their permissions.");
+      toast.success("Sub admin created with order access.");
       await load();
     } catch (err) {
       toast.error(errorMessage(err, "Failed to create sub admin"));
@@ -174,7 +174,7 @@ export default function EmployeeList() {
     <div className="p-4 lg:p-6 bg-slate-50 min-h-screen space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-5">
         <h1 className="text-2xl font-bold text-slate-900">Sub Admin Management</h1>
-        <p className="text-sm text-slate-600 mt-1">Create, disable, and delete sub admins. Permissions are managed per admin.</p>
+        <p className="text-sm text-slate-600 mt-1">Sub admins can only manage orders. New ones can view and edit orders; use Permissions to change that.</p>
       </div>
 
       <form onSubmit={handleCreate} className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-2 gap-3">

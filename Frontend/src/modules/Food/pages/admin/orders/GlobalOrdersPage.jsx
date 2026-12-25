@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom"
 import { ArrowLeft, Clock, CheckCircle } from "lucide-react"
 import { adminAPI } from "@food/api"
 import { toast } from "sonner"
+import { canCurrentAdminManageOrders } from "@food/utils/adminRbac"
 import { Card, CardContent } from "@food/components/ui/card"
 import { Button } from "@food/components/ui/button"
 import AssignDeliveryPartnerModal from "@food/components/admin/orders/AssignDeliveryPartnerModal"
@@ -15,7 +16,7 @@ export default function GlobalOrdersPage() {
   const navigate = useNavigate()
   const [assignOrder, setAssignOrder] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const showAssign = status === 'pending'
+  const showAssign = status === 'pending' && canCurrentAdminManageOrders("edit")
   const columnCount = showAssign ? 7 : 6
 
   useEffect(() => {

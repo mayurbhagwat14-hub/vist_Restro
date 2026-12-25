@@ -8,8 +8,10 @@ export const createAdminNotification = async (payload) => {
         // Emit socket event to admins
         const io = getIO();
         if (io) {
-            io.to('admin-orders').emit('admin_new_order', notification); // keeping backward compatible event name
-            io.to('admin-orders').emit('adminNotificationsUpdated', notification);
+            // Order alerts reach order sub-admins too; everything else is for super admins.
+            const room = notification.type === 'order' ? 'admin-orders' : 'super-admins';
+            io.to(room).emit('admin_new_order', notification); // keeping backward compatible event name
+            io.to(room).emit('adminNotificationsUpdated', notification);
         }
         
         return notification;
@@ -19,12 +21,12 @@ export const createAdminNotification = async (payload) => {
     }
 };
 
-export const getAdminNotifications = async (query = {}) => {
+export const getAdminNotifications = async (query = {}, scope = {}) => {
     const page = parseInt(query.page, 10) || 1;
     const limit = parseInt(query.limit, 10) || 20;
     const skip = (page - 1) * limit;
 
-    const filter = {};
+    const filter = { ...scope };
     if (query.isRead !== undefined) {
         filter.isRead = query.isRead === 'true';
     }
@@ -47,12 +49,12 @@ export const getAdminNotifications = async (query = {}) => {
     };
 };
 
-export const markNotificationAsRead = async (id) => {
-    return AdminNotification.findByIdAndUpdate(id, { isRead: true }, { new: true }).lean();
+export const markNotificationAsRead = async (id, scope = {}) => {
+    return AdminNotification.findOneAndUpdate({ _id: id, ...scope }, { isRead: true }, { new: true }).lean();
 };
 
-export const markAllNotificationsAsRead = async () => {
-    return AdminNotification.updateMany({ isRead: false }, { isRead: true });
+export const markAllNotificationsAsRead = async (scope = {}) => {
+    return AdminNotification.updateMany({ ...scope, isRead: false }, { isRead: true });
 };
 
 export const clearAllAdminNotifications = async () => {

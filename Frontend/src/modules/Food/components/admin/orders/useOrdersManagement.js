@@ -296,7 +296,7 @@ export function useOrdersManagement(orders, statusKey, title, moduleType = "food
       let platformGstNumber = order?.pricing?.platformGstNumber;
       if (!platformGstNumber) {
         try {
-          const res = await adminAPI.getFeeSettings()
+          const res = await adminAPI.getPublicFeeSettings()
           platformGstNumber = res?.data?.data?.feeSettings?.gstNumber || null
         } catch (err) {
           debugError("Failed to fetch GST number for receipt", err)

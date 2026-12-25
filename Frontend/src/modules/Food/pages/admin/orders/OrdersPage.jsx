@@ -17,6 +17,7 @@ import { Loader2 } from "lucide-react"
 import { OrdersDashboardSkeleton } from "@food/components/ui/loading-skeletons"
 import { useDelayedLoading } from "@food/hooks/useDelayedLoading"
 import { adminAlertSound } from "@food/utils/adminAlertSound"
+import { canCurrentAdminManageOrders } from "@food/utils/adminRbac"
 const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
 const debugError = (...args) => {}
@@ -35,6 +36,8 @@ const statusConfig = {
 
 export default function OrdersPage({ statusKey = "all" }) {
   const config = statusConfig[statusKey] || statusConfig["all"]
+  const canEdit = canCurrentAdminManageOrders("edit")
+  const canDelete = canCurrentAdminManageOrders("delete")
   const [orders, setOrders] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [processingRefund, setProcessingRefund] = useState(null)
@@ -1039,18 +1042,18 @@ export default function OrdersPage({ statusKey = "all" }) {
         visibleColumns={visibleColumns}
         onViewOrder={handleViewOrder}
         onPrintOrder={handlePrintOrder}
-        onRefund={handleRefund}
-        onDeleteOrder={handleDeleteOrder}
-        onAcceptOrder={handleAcceptOrder}
-        onUpdateStatus={handleUpdateStatus}
-        onRejectOrder={handleRejectOrder}
-        onDeassignAndResend={handleDeassignAndResend}
-        onResendNotification={handleResendNotification}
-        onCancelOrder={handleCancelOrder}
+        onRefund={canEdit ? handleRefund : undefined}
+        onDeleteOrder={canDelete ? handleDeleteOrder : undefined}
+        onAcceptOrder={canEdit ? handleAcceptOrder : undefined}
+        onUpdateStatus={canEdit ? handleUpdateStatus : undefined}
+        onRejectOrder={canEdit ? handleRejectOrder : undefined}
+        onDeassignAndResend={canEdit ? handleDeassignAndResend : undefined}
+        onResendNotification={canEdit ? handleResendNotification : undefined}
+        onCancelOrder={canEdit ? handleCancelOrder : undefined}
         actionLoadingOrderId={processingActionOrderId}
         deletingOrderId={deletingOrderId}
         showAssignedDeliveryPartner={statusKey === "all"}
-        onAssignDeliveryPartner={handleOpenAssignModal}
+        onAssignDeliveryPartner={canEdit ? handleOpenAssignModal : undefined}
       />
     </div>
   )

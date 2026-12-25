@@ -3,6 +3,7 @@ import { config } from './env.js';
 import { logger } from '../utils/logger.js';
 import { verifyAccessToken } from '../core/auth/token.util.js';
 import { getFirebaseDB } from './firebase.js';
+import { FoodAdmin } from '../core/admin/admin.model.js';
 
 let io = null;
 
@@ -34,8 +35,41 @@ const roomNames = {
     user: (id) => `user:${String(id?._id || id)}`,
     delivery: (id) => `delivery:${String(id?._id || id)}`,
     tracking: (orderId) => `tracking:${String(orderId)}`,
-    admin: () => 'admin-orders'
+    admin: () => 'admin-orders',
+    superAdmin: () => 'super-admins',
+    adminUser: (id) => `admin:${String(id?._id || id)}`
 };
+
+const isActiveAdmin = (admin) => Boolean(admin) && !admin.isDeleted && admin.isActive !== false;
+const isSubAdmin = (admin) => admin?.adminType === 'sub_admin';
+const canSeeOrders = (admin) =>
+    isActiveAdmin(admin) && (!isSubAdmin(admin) || Boolean(admin.permissions?.order_management?.includes('view')));
+
+/** Puts an admin socket in the rooms its current permissions allow. Returns true when it may see orders. */
+async function joinAdminRooms(socket) {
+    try {
+        const admin = await FoodAdmin.findById(socket.user?.userId)
+            .select('adminType permissions isActive isDeleted')
+            .lean();
+        if (!isActiveAdmin(admin)) return false;
+        socket.join(roomNames.adminUser(admin));
+        if (!isSubAdmin(admin)) socket.join(roomNames.superAdmin());
+        if (!canSeeOrders(admin)) return false;
+        socket.join(roomNames.admin());
+        return true;
+    } catch (err) {
+        logger.warn(`Admin room join failed for socket ${socket.id}: ${err.message}`);
+        return false;
+    }
+}
+
+/** Applies a sub-admin's changed permissions or status to the sockets they already have open. */
+export function syncSubAdminRooms(admin) {
+    if (!io || !admin?._id) return;
+    const sockets = io.in(roomNames.adminUser(admin));
+    if (canSeeOrders(admin)) sockets.socketsJoin(roomNames.admin());
+    else sockets.socketsLeave(roomNames.admin());
+}
 
 /**
  * Cache of orderId (display "FOD-…" or Mongo id) -> { mongoId, displayId, userId, partnerId }.
@@ -162,8 +196,7 @@ export const initSocket = async (server) => {
         // Auto-join role rooms (lets us emit without a custom join).
         if (userId && role) {
             if (role === 'ADMIN') {
-                socket.join('admin-orders');
-                logger.info(`Socket ${socket.id} (ADMIN:${userId}) auto-joined admin-orders room`);
+                void joinAdminRooms(socket);
             }
             if (role === 'RESTAURANT') socket.join(roomNames.restaurant(userId));
             if (role === 'USER') socket.join(roomNames.user(userId));
@@ -178,12 +211,12 @@ export const initSocket = async (server) => {
         }
 
         // Explicit join (used by admin dashboard).
-        socket.on('join-admin-orders', () => {
+        socket.on('join-admin-orders', async () => {
             if (socket.user?.role !== 'ADMIN') {
                 logger.warn(`Non-admin socket ${socket.id} tried to join admin-orders`);
                 return;
             }
-            socket.join('admin-orders');
+            if (!(await joinAdminRooms(socket))) return;
             logger.info(`Socket ${socket.id} (ADMIN) joined admin-orders room`);
             socket.emit('admin-room-joined', { room: 'admin-orders' });
         });

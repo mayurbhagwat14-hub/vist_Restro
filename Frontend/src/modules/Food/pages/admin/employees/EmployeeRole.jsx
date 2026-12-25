@@ -3,22 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { adminAPI } from "@food/api";
 
-const SECTION_LABELS = {
-  pages_social_media: "Pages & Social Media",
-  delivery_management: "Deliveryman Management",
-  zone_management: "Zone Setup",
-  promotions_management: "Offers & Coupons",
-  support_management: "User Feedback & Safety Reports",
-  customer_management: "Customers & Support Tickets",
-  transaction_management: "Restaurant Withdrawals",
-  system_settings: "System Settings (Fees, Coins, Notifications, Business Setup)",
-};
-
 const sectionLabel = (key) =>
-  SECTION_LABELS[key] || key.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-
-// Sections with no page in this panel.
-const HIDDEN_SECTIONS = new Set(["point_of_sale"]);
+  key.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 
 export default function EmployeeRole() {
   const [searchParams] = useSearchParams();
@@ -37,7 +23,7 @@ export default function EmployeeRole() {
         adminAPI.getSubAdminPermissionCatalog(),
         adminAPI.getSubAdminById(subAdminId),
       ]);
-      const sections = (catalogRes?.data?.data?.sections || []).filter((s) => !HIDDEN_SECTIONS.has(s.key));
+      const sections = (catalogRes?.data?.data?.sections || []);
       const actions = catalogRes?.data?.data?.actions || [];
       const sa = subAdminRes?.data?.data?.subAdmin || null;
       setCatalog({ sections, actions });
@@ -101,6 +87,7 @@ export default function EmployeeRole() {
         <Link to="/admin/food/employees" className="text-sm text-slate-600 hover:underline">← Back to Sub Admins</Link>
         <h1 className="mt-2 text-2xl font-bold text-slate-900">Sub Admin Permission Matrix</h1>
         <p className="text-sm text-slate-600 mt-1">{subAdmin ? `${subAdmin.name || "Unnamed"} (${subAdmin.email})` : "Loading sub-admin..."}</p>
+        <p className="text-sm text-slate-600 mt-1">Sub admins can only manage orders. Edit covers accept, reject, status, rider assignment and refunds.</p>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl p-5 overflow-x-auto">

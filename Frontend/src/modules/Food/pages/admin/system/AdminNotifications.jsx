@@ -1,6 +1,8 @@
 import { Bell, Clock, Loader2, Trash2, X, CheckCircle2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import useAdminNotifications from "@food/hooks/useAdminNotifications";
+import { getCurrentUser } from "@food/utils/auth";
+import { isSuperAdmin } from "@food/utils/adminRbac";
 
 export default function AdminNotifications() {
   const navigate = useNavigate();
@@ -41,14 +43,16 @@ export default function AdminNotifications() {
                   Mark all as read
                 </button>
               )}
-              <button
-                type="button"
-                onClick={clearAll}
-                className="inline-flex items-center gap-2 rounded-2xl border border-red-200 dark:border-red-950/40 px-4 py-2 text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
-              >
-                <Trash2 className="w-4 h-4" />
-                Clear all
-              </button>
+              {isSuperAdmin(getCurrentUser("admin")) && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-red-200 dark:border-red-950/40 px-4 py-2 text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Clear all
+                </button>
+              )}
             </div>
           )}
         </div>
