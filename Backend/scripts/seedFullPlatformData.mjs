@@ -35,11 +35,11 @@ async function seed() {
   }
 
   // 2. Check or Ensure Restaurant
-  let restaurant = await db.collection('food_restaurants').findOne({ restaurantName: 'VIST RESTAURANT' });
+  let restaurant = await db.collection('food_restaurants').findOne({ restaurantName: { $in: ['Visit Restaurant', 'VISIT RESTAURANT', 'VIST RESTAURANT'] } });
   if (!restaurant) {
     const restRes = await db.collection('food_restaurants').insertOne({
-      restaurantName: 'VIST RESTAURANT',
-      ownerName: 'VIST Admin',
+      restaurantName: 'Visit Restaurant',
+      ownerName: 'Visit Admin',
       ownerPhone: '8766556836',
       ownerEmail: 'vist.restro@gmail.com',
       status: 'approved',
@@ -69,7 +69,7 @@ async function seed() {
       updatedAt: new Date()
     });
     restaurant = await db.collection('food_restaurants').findOne({ _id: restRes.insertedId });
-    console.log('Created VIST RESTAURANT:', restaurant._id);
+    console.log('Created Visit Restaurant:', restaurant._id);
   } else {
     // Ensure it is approved, open, and active
     await db.collection('food_restaurants').updateOne(
@@ -87,10 +87,10 @@ async function seed() {
         }
       }
     );
-    console.log('Updated VIST RESTAURANT to approved and open:', restaurant._id);
+    console.log('Updated Visit Restaurant to approved and open:', restaurant._id);
   }
 
-  // 3. Ensure all food items are linked to VIST RESTAURANT and marked available & approved
+  // 3. Ensure all food items are linked to Visit Restaurant and marked available & approved
   const itemsUpdateRes = await db.collection('food_items').updateMany(
     {},
     {
@@ -420,7 +420,7 @@ async function seed() {
       const orderItems = [
         {
           restaurantId: restaurant._id,
-          restaurantName: 'VIST RESTAURANT',
+          restaurantName: 'Visit Restaurant',
           itemId: String(item1._id),
           name: item1.name,
           price: p1,
@@ -433,7 +433,7 @@ async function seed() {
       if (String(item1._id) !== String(item2._id)) {
         orderItems.push({
           restaurantId: restaurant._id,
-          restaurantName: 'VIST RESTAURANT',
+          restaurantName: 'Visit Restaurant',
           itemId: String(item2._id),
           name: item2.name,
           price: p2,

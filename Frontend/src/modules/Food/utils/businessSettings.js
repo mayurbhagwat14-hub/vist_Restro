@@ -8,7 +8,7 @@ import { API_ENDPOINTS } from "@food/api/config";
 import { publicGetOnce } from "@food/api";
 
 // Cache keys and constants
-const SETTINGS_KEY = "business_settings_cache_v9"; // Bumped for VIST Restaurant branding
+const SETTINGS_KEY = "business_settings_cache_v10"; // Bumped for Visit Restaurant branding
 const TIMESTAMP_KEY = "business_settings_timestamp";
 const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes in milliseconds
 
@@ -405,7 +405,7 @@ export const updateFavicon = (url) => {
   const link = document.createElement("link");
   link.rel = "icon";
   link.type = "image/png";
-  link.href = url || '/vist-logo-bronze.png'; // VIST Restaurant logo
+  link.href = url || '/vist-logo-bronze.png'; // Visit Restaurant logo
   // Prevent third-party cookie warning (Cloudinary)
   link.crossOrigin = "anonymous";
   document.head.appendChild(link);
@@ -440,7 +440,7 @@ const resolveFaviconByModule = (settings, moduleName = "user") => {
  */
 export const updateTitle = (companyName) => {
   if (typeof document !== 'undefined') {
-    document.title = companyName || 'VIST Restaurant';
+    document.title = companyName || 'Visit Restaurant';
   }
 };
 
@@ -532,18 +532,18 @@ export const getCachedSettings = () => {
 
 /**
  * Get company name from business settings with fallback
- * @returns {string} Company name or default "VIST Restaurant"
+ * @returns {string} Company name or default "Visit Restaurant"
  */
 export const getCompanyName = () => {
-  return cachedSettings?.companyName || "VIST Restaurant";
+  return cachedSettings?.companyName || "Visit Restaurant";
 };
 
 /**
  * Get company name asynchronously (loads if not cached)
- * @returns {Promise<string>} Company name or default "VIST Restaurant"
+ * @returns {Promise<string>} Company name or default "Visit Restaurant"
  */
 export const getCompanyNameAsync = async () => {
   const settings = await loadBusinessSettings();
-  return settings?.companyName || cachedSettings?.companyName || "VIST Restaurant";
+  return settings?.companyName || cachedSettings?.companyName || "Visit Restaurant";
 };
 

@@ -23,13 +23,13 @@ const TARGET_OPTIONS = [
 const BIRTHDAY_TEMPLATES = [
   {
     label: "20% Birthday Discount",
-    title: "Happy Birthday from VIST Restaurant",
+    title: "Happy Birthday from Visit Restaurant",
     message: "Wishing you a very Happy Birthday! Enjoy 20% off on your order today with coupon code BDAY20. Treat yourself to a memorable dining experience.",
   },
   {
     label: "Celebration Dining Offer",
     title: "A Special Birthday Treat For You",
-    message: "Warm birthday greetings from team VIST! Celebrate your special day with exclusive savings on your favorite delicacies.",
+    message: "Warm birthday greetings from team Visit! Celebrate your special day with exclusive savings on your favorite delicacies.",
   },
   {
     label: "Complimentary Dessert Offer",
@@ -41,7 +41,7 @@ const BIRTHDAY_TEMPLATES = [
 const ANNIVERSARY_TEMPLATES = [
   {
     label: "Anniversary Special Dining",
-    title: "Happy Anniversary from VIST Restaurant",
+    title: "Happy Anniversary from Visit Restaurant",
     message: "Warmest anniversary wishes from all of us! Celebrate your milestone moment with a delightful dining experience today.",
   },
   {

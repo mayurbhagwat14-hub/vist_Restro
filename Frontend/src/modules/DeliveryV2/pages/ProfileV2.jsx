@@ -85,10 +85,10 @@ export const ProfileV2 = () => {
   const handleShareReferral = async () => {
     if (!referralLink) return
     const rewardText = referralReward > 0 ? `₹${referralReward}` : "rewards"
-    const shareText = `Join as a delivery partner on Vist and earn ${rewardText}. Register with my referral link:`
+    const shareText = `Join as a delivery partner on Visit and earn ${rewardText}. Register with my referral link:`
     try {
       if (navigator.share) {
-        await navigator.share({ title: "Vist Delivery Referral", text: shareText, url: referralLink })
+        await navigator.share({ title: "Visit Delivery Referral", text: shareText, url: referralLink })
       } else {
         const fallbackUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${referralLink}`)}`
         window.open(fallbackUrl, "_blank", "noopener,noreferrer")
@@ -169,7 +169,7 @@ export const ProfileV2 = () => {
                     ID: {profile?.deliveryId || (profile?._id ? profile._id.slice(-6).toUpperCase() : "PARTNER")}
                   </span>
                   <span>•</span>
-                  <span className="truncate">{profile?.phone || "Vist Rider"}</span>
+                  <span className="truncate">{profile?.phone || "Visit Rider"}</span>
                 </div>
               </div>
             </div>
@@ -299,7 +299,7 @@ export const ProfileV2 = () => {
               </div>
               <div className="min-w-0">
                 <span className="text-xs sm:text-sm font-extrabold text-slate-900 block truncate">Digital Partner ID Card</span>
-                <p className="text-[9.5px] text-slate-400 font-medium truncate">Official Vist Rider identification</p>
+                <p className="text-[9.5px] text-slate-400 font-medium truncate">Official Visit Rider identification</p>
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />

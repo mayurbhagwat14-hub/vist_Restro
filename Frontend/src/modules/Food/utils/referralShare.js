@@ -33,8 +33,8 @@ export const getReferralSignupUrl = (code) => {
  * Builds the comprehensive referral share message with app download link
  * and 1-tap registration link.
  */
-export const generateReferralShareMessage = ({ companyName = "VIST Restaurant", referralCode = "" }) => {
-  const appName = companyName || "VIST Restaurant";
+export const generateReferralShareMessage = ({ companyName = "Visit Restaurant", referralCode = "" }) => {
+  const appName = companyName || "Visit Restaurant";
   const code = String(referralCode || "").trim().toUpperCase();
   const playStoreUrl = getPlayStoreUrl();
 
@@ -64,7 +64,7 @@ export const executeReferralShare = async ({ companyName, referralCode, toast })
   }
 
   const message = generateReferralShareMessage({ companyName, referralCode: code });
-  const appName = companyName || "VIST Restaurant";
+  const appName = companyName || "Visit Restaurant";
 
   try {
     if (navigator.share) {

@@ -67,7 +67,7 @@ export async function getBusinessSettings(req, res, next) {
         if (!settings) {
             // Create default settings if none exist
             settings = await FoodBusinessSettings.create({
-                companyName: 'VIST Restaurant',
+                companyName: 'Visit Restaurant',
                 email: 'admin@vistrestaurant.com'
             });
         }
@@ -101,7 +101,7 @@ export async function getPowerScanningSettings(req, res, next) {
         let settings = await FoodBusinessSettings.findOne().lean();
         if (!settings) {
             settings = await FoodBusinessSettings.create({
-                companyName: 'VIST Restaurant',
+                companyName: 'Visit Restaurant',
                 email: 'admin@vistrestaurant.com'
             });
         }
@@ -118,7 +118,7 @@ export async function updatePowerScanningSettings(req, res, next) {
         let settings = await FoodBusinessSettings.findOne();
         if (!settings) {
             settings = new FoodBusinessSettings({
-                companyName: 'VIST Restaurant',
+                companyName: 'Visit Restaurant',
                 email: 'admin@vistrestaurant.com'
             });
         }
@@ -139,7 +139,7 @@ export async function getOrderAcceptanceSettings(req, res, next) {
         let settings = await FoodBusinessSettings.findOne();
         if (!settings) {
             settings = await FoodBusinessSettings.create({
-                companyName: 'VIST Restaurant',
+                companyName: 'Visit Restaurant',
                 email: 'admin@vistrestaurant.com'
             });
         }
@@ -313,7 +313,7 @@ export async function getGlobalServiceSetting(req, res, next) {
     try {
         let settings = await FoodBusinessSettings.findOne().select('globalFoodServiceEnabled').lean();
         if (!settings) {
-            settings = await FoodBusinessSettings.create({ companyName: 'VIST Restaurant', email: 'admin@vistrestaurant.com' });
+            settings = await FoodBusinessSettings.create({ companyName: 'Visit Restaurant', email: 'admin@vistrestaurant.com' });
         }
         return sendResponse(res, 200, 'Global service setting fetched', {
             globalFoodServiceEnabled: settings.globalFoodServiceEnabled ?? false
@@ -337,7 +337,7 @@ export async function updateGlobalServiceSetting(req, res, next) {
 
         let settings = await FoodBusinessSettings.findOne();
         if (!settings) {
-            settings = new FoodBusinessSettings({ companyName: 'VIST Restaurant', email: 'admin@vistrestaurant.com' });
+            settings = new FoodBusinessSettings({ companyName: 'Visit Restaurant', email: 'admin@vistrestaurant.com' });
         }
         settings.globalFoodServiceEnabled = raw;
         await settings.save();

@@ -253,7 +253,7 @@ export default function DesktopNavbar({ showLogo = true }) {
                                 <Link to="/food/user" className="flex items-center flex-shrink-0 mr-4 md:mr-6 lg:mr-8 group">
                                     <img
                                         src={logoUrl || "/visit-logo-transparent.png"}
-                                        alt={companyName || "VIST Restaurant"}
+                                        alt={companyName || "Visit Restaurant"}
                                         className="h-12 w-auto md:h-13 lg:h-14 max-w-[180px] object-contain group-hover:scale-105 transition-transform duration-200"
                                         onError={(e) => {
                                             if (e.target.src !== quickSpicyLogo) {

@@ -549,7 +549,7 @@ export default function ZoneSetup({ variant = "app" }) {
                   </CardTitle>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">
-                  Control whether VIST Restaurant food ordering is available globally or restricted to custom polygon service zones.
+                  Control whether Visit Restaurant food ordering is available globally or restricted to custom polygon service zones.
                 </p>
               </div>
 

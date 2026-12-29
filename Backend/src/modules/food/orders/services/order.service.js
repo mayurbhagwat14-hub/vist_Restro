@@ -770,10 +770,10 @@ export async function createOrder(userId, dto, bypassRazorpay = false) {
         String(paymentMethod || "").toLowerCase() === "razorpay" &&
         String(payment?.status || "").toLowerCase() !== "paid";
 
-      let restaurantDisplayString = "VIST Restaurant";
+      let restaurantDisplayString = "Visit Restaurant";
       try {
         if (distinctRestaurantIds.length === 1) {
-          restaurantDisplayString = restaurant?.restaurantName || "VIST Restaurant";
+          restaurantDisplayString = restaurant?.restaurantName || "Visit Restaurant";
         } else if (distinctRestaurantIds.length > 1) {
           const restDocs = await mongoose.model('FoodRestaurant')
             .find({ _id: { $in: distinctRestaurantIds.map(id => toObjectId(id, 'Restaurant ID')) } })
@@ -2132,7 +2132,7 @@ async function resolveFoodOrdersItemRestaurants(ordersList) {
                 let rName = restaurantCache.get(rId);
                 if (!rName) {
                   const restDoc = await mongoose.model('FoodRestaurant').findById(rId).select('restaurantName').lean();
-                  rName = restDoc?.restaurantName || "VIST Restaurant";
+                  rName = restDoc?.restaurantName || "Visit Restaurant";
                   restaurantCache.set(rId, rName);
                 }
                 resolved = { restaurantId: rId, restaurantName: rName };
@@ -2387,7 +2387,7 @@ export async function assignDeliveryPartnerAdmin(
     throw new ValidationError("Delivery partners can only be assigned to food orders");
   }
 
-  // Older Vist orders only stored restaurantIds[]; the rider flow needs a primary pickup restaurant.
+  // Older Visit orders only stored restaurantIds[]; the rider flow needs a primary pickup restaurant.
   if (!order.restaurantId && Array.isArray(order.restaurantIds) && order.restaurantIds.length > 0) {
     await FoodOrder.updateOne({ _id: order._id }, { $set: { restaurantId: order.restaurantIds[0] } });
     order.restaurantId = order.restaurantIds[0];
@@ -3076,7 +3076,7 @@ export async function getDeliveryPartnersWorkload({
         })
         .lean();
 
-      // Older Vist orders only have restaurantIds[] — use the first one as pickup restaurant.
+      // Older Visit orders only have restaurantIds[] — use the first one as pickup restaurant.
       if (orderDoc && !orderDoc.restaurantId && Array.isArray(orderDoc.restaurantIds) && orderDoc.restaurantIds[0]) {
         orderDoc.restaurantId = orderDoc.restaurantIds[0];
       }

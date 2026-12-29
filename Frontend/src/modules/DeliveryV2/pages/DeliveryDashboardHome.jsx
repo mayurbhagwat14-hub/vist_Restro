@@ -380,7 +380,7 @@ export default function DeliveryDashboardHome({ onNavigateTab }) {
                     ID: {profile?._id ? profile._id.slice(-6).toUpperCase() : 'PARTNER'}
                   </span>
                   <span>•</span>
-                  <span className="text-slate-500 truncate">{profile?.phone || 'Vist Rider'}</span>
+                  <span className="text-slate-500 truncate">{profile?.phone || 'Visit Rider'}</span>
                 </div>
               </div>
             </div>

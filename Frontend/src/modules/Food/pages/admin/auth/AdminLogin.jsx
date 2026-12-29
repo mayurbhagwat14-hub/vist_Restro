@@ -252,7 +252,7 @@ export default function AdminLogin() {
             <ShieldCheck className="w-4 h-4 text-[#C5A059]" />
             <span>256-Bit SSL Encrypted Admin Gateway</span>
           </div>
-          <span>© 2026 VIST Restro. All rights reserved.</span>
+          <span>© 2026 Visit Restaurant. All rights reserved.</span>
         </div>
       </div>
 
@@ -459,7 +459,7 @@ export default function AdminLogin() {
             <div className="mt-6 pt-5 border-t border-[#F0E6D8] dark:border-[#382317] lg:hidden flex items-center justify-between text-[11px] text-[#7C6E65] dark:text-[#A8988B]">
               <div className="flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#C5A059]" />
-                <span className="font-semibold text-[#5C381E] dark:text-[#E2B755]">VIST RESTAURANT</span>
+                <span className="font-semibold text-[#5C381E] dark:text-[#E2B755]">VISIT RESTAURANT</span>
               </div>
               <span>EST. 1996 • v2.4</span>
             </div>

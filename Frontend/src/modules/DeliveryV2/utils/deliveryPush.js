@@ -1,9 +1,9 @@
 /**
  * Delivery-partner push helpers.
  *
- * DoorDish's delivery onboarding screens call a set of FCM helpers that Vist's shared
+ * DoorDish's delivery onboarding screens call a set of FCM helpers that Visit's shared
  * firebaseMessaging module does not have. This file provides the same API, built on
- * Vist's push client, so the user/admin push flow stays untouched.
+ * Visit's push client, so the user/admin push flow stays untouched.
  */
 import api from "@food/api";
 import {
@@ -63,7 +63,7 @@ export function clearOnboardingFcmLocal(moduleName = "delivery") {
 
 /**
  * Ensure the logged-in partner's token is saved on the backend.
- * Vist's push client saves the token for the module once an access token exists.
+ * Visit's push client saves the token for the module once an access token exists.
  */
 export async function persistModuleFcmToken(moduleName = "delivery") {
   try {

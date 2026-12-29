@@ -226,7 +226,7 @@ export default function UnifiedOTPFastLogin() {
           >
             <img 
               src="/vist-logo-bronze.png" 
-              alt="VIST Restaurant" 
+              alt="Visit Restaurant" 
               className="w-[380px] max-w-none object-cover" 
             />
           </motion.div>

@@ -112,7 +112,7 @@ export default function Footer() {
               </div>
               <div className="flex items-center gap-2 text-slate-300 text-sm">
                 <Mail className="h-4 w-4" />
-                <span>support@{companyName.toLowerCase().replace(/\s+/g, '')}.com</span>
+                <span>support@vistrestaurant.com</span>
               </div>
               <div className="flex items-center gap-2 text-slate-300 text-sm">
                 <MapPin className="h-4 w-4" />

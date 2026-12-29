@@ -226,7 +226,7 @@ export default function AccessoriesPage() {
               <ChevronLeft className="w-6 h-6 text-white" />
             </button>
             <div>
-              <h1 className="text-xl font-bold font-poppins text-white">VIST Restro</h1>
+              <h1 className="text-xl font-bold font-poppins text-white">Visit Restaurant</h1>
               <p className="text-xs text-white/80 font-medium">Premium Accessories</p>
             </div>
             <div className="ml-auto flex items-center gap-2.5">
@@ -263,7 +263,7 @@ export default function AccessoriesPage() {
           {/* Desktop Header */}
           <div className="hidden">
             <div>
-              <h1 className="text-2xl font-bold font-poppins text-gray-900 dark:text-white">VIST Restro</h1>
+              <h1 className="text-2xl font-bold font-poppins text-gray-900 dark:text-white">Visit Restaurant</h1>
               <p className="text-xs text-gray-500 font-medium">Premium Accessories</p>
             </div>
             <div className="relative w-80">

@@ -40,7 +40,7 @@ const sendSmsViaIndiaHub = async (phone, otp) => {
         // EXACT approved DLT template (sender BGADPL) — text must match character-for-character:
         // "Welcome to ##var##, powered by ##var##. Your OTP for registration ##var##. This OTP is valid for 10 minutes. Please do not share it with anyone.BGADPL"
         // (DLT Template Id 1077104580057767222, template name "App Login")
-        const message = `Welcome to VIST Restaurant, powered by Appzeto. Your OTP for registration ${otp}. This OTP is valid for 10 minutes. Please do not share it with anyone.BGADPL`;
+        const message = `Welcome to Visit Restaurant, powered by Appzeto. Your OTP for registration ${otp}. This OTP is valid for 10 minutes. Please do not share it with anyone.BGADPL`;
 
         // SMS India Hub HTTP GET API — query param names are case-sensitive per SOP
         const url = new URL('http://cloud.smsindiahub.in/vendorsms/pushsms.aspx');

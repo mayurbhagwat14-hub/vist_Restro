@@ -194,10 +194,10 @@ const DeliveryMap = React.memo(({ orderId, order, isVisible }) => {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
           </span>
-          <span>Preparing fresh at VIST Restaurant Kitchen</span>
+          <span>Preparing fresh at Visit Restaurant Kitchen</span>
         </div>
         <div>
-          <span>VIST Direct Kitchen Dispatch</span>
+          <span>Visit Direct Kitchen Dispatch</span>
         </div>
       </div>
     </div>

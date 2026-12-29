@@ -19,7 +19,8 @@ import { MENU, BADGE_TEXT } from './data/vistMenu.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APPLY = process.argv.includes('--apply');
-const RESTAURANT_NAME = 'VIST RESTAURANT';
+const RESTAURANT_NAME = 'Visit Restaurant';
+const RESTAURANT_NAMES = [RESTAURANT_NAME, 'VISIT RESTAURANT', 'VIST RESTAURANT']; // includes older spellings
 const KEEP_CATEGORY = 'HOT BEVERAGES';
 
 function buildItems() {
@@ -84,7 +85,7 @@ async function main() {
 
   await mongoose.connect(config.mongodbUri);
   const db = mongoose.connection.db;
-  const restaurants = await db.collection('food_restaurants').find({ restaurantName: RESTAURANT_NAME }).toArray();
+  const restaurants = await db.collection('food_restaurants').find({ restaurantName: { $in: RESTAURANT_NAMES } }).toArray();
   if (restaurants.length !== 1) throw new Error(`Expected exactly one "${RESTAURANT_NAME}", found ${restaurants.length}`);
   const restaurantId = restaurants[0]._id;
 

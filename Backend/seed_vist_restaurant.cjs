@@ -3,9 +3,9 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const restaurantData = {
-  restaurantName: "VIST RESTAURANT",
+  restaurantName: "Visit Restaurant",
   restaurantNameNormalized: "vist restaurant",
-  ownerName: "VIST Management",
+  ownerName: "Visit Management",
   ownerEmail: "contact@vistrestaurant.com",
   ownerPhone: "9841400089",
   ownerPhoneDigits: "9841400089",
@@ -380,7 +380,7 @@ const categories = [
     image: "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=600&h=600&q=80",
     items: [
       {
-        name: "VIST's Signature Dal Makhani",
+        name: "Visit's Signature Dal Makhani",
         price: 269,
         description: "Our legendary recipe: Whole black lentils slow-simmered overnight over charcoal with white butter and cream.",
         image: "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=600&h=600&q=80",

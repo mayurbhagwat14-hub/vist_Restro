@@ -307,7 +307,7 @@ export default function AdminForgotPassword() {
             <ShieldCheck className="w-4 h-4 text-[#C5A059]" />
             <span>256-Bit SSL Encrypted Admin Gateway</span>
           </div>
-          <span>© 2026 VIST Restro. All rights reserved.</span>
+          <span>© 2026 Visit Restaurant. All rights reserved.</span>
         </div>
       </div>
 

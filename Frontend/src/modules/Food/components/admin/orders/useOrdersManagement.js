@@ -357,12 +357,12 @@ export function useOrdersManagement(orders, statusKey, title, moduleType = "food
         y += imgH + 4
       } else {
         setFont(10, "bold")
-        center("VIST RESTAURANT", y + 8)
+        center("VISIT RESTAURANT", y + 8)
         y += 12
       }
 
       setFont(12, "bold")
-      center("VIST RESTAURANT", y)
+      center("VISIT RESTAURANT", y)
       y += 4
 
       setFont(7, "bold")
@@ -409,7 +409,7 @@ export function useOrdersManagement(orders, statusKey, title, moduleType = "food
       solidLine(y); y += 4;
 
       doc.text("Customer", margin, y); doc.text(`: ${customerName}`, margin + 22, y); y += 4;
-      doc.text("Delivery Partner", margin, y); doc.text(`: VIST Rider`, margin + 22, y); y += 4;
+      doc.text("Delivery Partner", margin, y); doc.text(`: Visit Rider`, margin + 22, y); y += 4;
 
       solidLine(y); y += 4;
 

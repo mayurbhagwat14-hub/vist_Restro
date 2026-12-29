@@ -182,7 +182,7 @@ export default function Collections() {
                         if (navigator.share) {
                           navigator.share({
                             title: collection.name,
-                            text: `Check out my curated food collection on VIST Restaurant!`,
+                            text: `Check out my curated food collection on Visit Restaurant!`,
                             url: window.location.href,
                           }).catch(() => {})
                         }

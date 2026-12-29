@@ -3939,7 +3939,7 @@ export default function Cart() {
                       : []),
                     {
                       id: 'wallet',
-                      name: 'VIST Wallet',
+                      name: 'Visit Wallet',
                       description: `Available balance: ${RUPEE_SYMBOL}${walletBalance.toFixed(0)}`,
                       icon: <Wallet className="w-5 h-5" />,
                       color: 'bg-orange-50 text-orange-600 dark:bg-orange-900/40 dark:text-orange-400',

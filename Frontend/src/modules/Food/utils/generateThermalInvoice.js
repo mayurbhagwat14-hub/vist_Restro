@@ -107,12 +107,12 @@ export const generateThermalInvoice = async (order, moduleType = "food", fallbac
         y += imgH + 4
       } else {
         setFont(10, "bold")
-        center("VIST RESTAURANT", y + 8)
+        center("VISIT RESTAURANT", y + 8)
         y += 12
       }
 
       setFont(12, "bold")
-      center("VIST RESTAURANT", y)
+      center("VISIT RESTAURANT", y)
       y += 4
 
       setFont(7, "bold")
@@ -167,7 +167,7 @@ export const generateThermalInvoice = async (order, moduleType = "food", fallbac
       solidLine(y); y += 4;
 
       doc.text("Customer", margin, y); doc.text(`: ${customerName}`, margin + 22, y); y += 4;
-      doc.text("Delivery Partner", margin, y); doc.text(`: VIST Rider`, margin + 22, y); y += 4;
+      doc.text("Delivery Partner", margin, y); doc.text(`: Visit Rider`, margin + 22, y); y += 4;
 
       solidLine(y); y += 4;
 
@@ -251,7 +251,7 @@ export const generateThermalInvoice = async (order, moduleType = "food", fallbac
       setFont(5, "normal"); center("Safe Delivery | Fresh Food | On Time", y); y += 3;
       center("10:00 AM to 12:00 AM", y);
 
-      const filename = `VIST_Restaurant_Receipt_${billNo}.pdf`;
+      const filename = `Visit_Restaurant_Receipt_${billNo}.pdf`;
       doc.save(filename);
     } catch (error) {
       debugError("Error generating PDF invoice:", error)

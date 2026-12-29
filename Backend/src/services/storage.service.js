@@ -1,6 +1,6 @@
 /**
  * Thin storage adapter used by the delivery module (ported from DoorDish).
- * Vist stores files through localUpload.service (local disk or Cloudinary);
+ * Visit stores files through localUpload.service (local disk or Cloudinary);
  * this module exposes the subset of the DoorDish storage API that delivery code needs.
  */
 import { uploadImageBuffer as uploadImageBufferImpl, deleteLocalFile } from './localUpload.service.js';

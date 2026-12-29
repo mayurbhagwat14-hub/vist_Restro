@@ -309,7 +309,7 @@ export default function AdminNavbar({ onMenuClick }) {
               <Link to="/admin/food" className="flex items-center justify-center h-10 sm:h-12">
                 <img
                   src="/visit-logo-transparent.png"
-                  alt={businessSettings?.companyName || "VIST Restaurant"}
+                  alt={businessSettings?.companyName || "Visit Restaurant"}
                   className="h-9 sm:h-11 w-auto object-contain"
                   loading="lazy"
                   onError={(e) => {

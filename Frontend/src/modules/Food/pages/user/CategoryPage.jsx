@@ -1545,7 +1545,7 @@ export default function CategoryPage() {
           <div className="max-w-7xl mx-auto flex items-center gap-2.5">
             <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
             <p className="text-xs sm:text-sm text-amber-800 dark:text-amber-300">
-              <span className="font-semibold">Outside service area.</span> VIST Restaurant food ordering is not available at your current location. You can still browse restaurants and menus.
+              <span className="font-semibold">Outside service area.</span> Visit Restaurant food ordering is not available at your current location. You can still browse restaurants and menus.
             </p>
           </div>
         </div>

@@ -40,7 +40,7 @@ import {
 import { detectZoneIdForPoint, getActiveZoneById, isPointInZonePolygon } from '../../utils/zoneGeo.js';
 
 /**
- * Vist uses admin manual assignment only: riders never see/claim unassigned orders,
+ * Visit uses admin manual assignment only: riders never see/claim unassigned orders,
  * they only receive orders an admin assigned to them.
  */
 const MANUAL_ASSIGNMENT_ONLY = true;

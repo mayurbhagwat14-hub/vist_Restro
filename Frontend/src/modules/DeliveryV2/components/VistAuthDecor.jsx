@@ -1,4 +1,4 @@
-// Vist auth-screen botanical decorations (same artwork as the customer login screen).
+// Visit auth-screen botanical decorations (same artwork as the customer login screen).
 // Delicate Botanical Sprig (Left) matching reference
 export function BotanicalLeavesLeft({ className = "" }) {
   return (

@@ -230,7 +230,7 @@ async function main() {
   console.log('Connected to MongoDB');
 
   const settings = await FoodBusinessSettings.findOne({}).lean();
-  const brand = settings?.companyName || 'VIST Restaurant';
+  const brand = settings?.companyName || 'Visit Restaurant';
   const email = settings?.email || '';
   const num = settings?.phone?.number ? String(settings.phone.number).trim() : '';
   const phone = num ? `${settings?.phone?.countryCode || '+91'} ${num}` : '';

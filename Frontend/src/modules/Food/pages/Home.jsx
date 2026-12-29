@@ -60,7 +60,7 @@ export default function Home() {
               </div>
             )}
           </div>
-          <CardTitle className="text-3xl font-bold text-center">{companyName || "VIST Restaurant"}</CardTitle>
+          <CardTitle className="text-3xl font-bold text-center">{companyName || "Visit Restaurant"}</CardTitle>
           <CardDescription className="text-lg">
             Welcome to the Service Platform
           </CardDescription>

@@ -35,7 +35,7 @@ const statusMeta = {
 
 export default function ReferEarn() {
   const { userProfile } = useProfile();
-  const companyName = useCompanyName() || "VIST Restaurant";
+  const companyName = useCompanyName() || "Visit Restaurant";
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);

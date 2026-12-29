@@ -25,7 +25,7 @@ export async function getCoinSettings(req, res, next) {
         let settings = await FoodBusinessSettings.findOne().lean();
         if (!settings) {
             settings = await FoodBusinessSettings.create({
-                companyName: 'VIST Restaurant',
+                companyName: 'Visit Restaurant',
                 email: 'admin@vistrestaurant.com'
             });
         }
@@ -42,7 +42,7 @@ export async function updateCoinSettings(req, res, next) {
         let settings = await FoodBusinessSettings.findOne();
         if (!settings) {
             settings = new FoodBusinessSettings({
-                companyName: 'VIST Restaurant',
+                companyName: 'Visit Restaurant',
                 email: 'admin@vistrestaurant.com'
             });
         }

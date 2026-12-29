@@ -63,7 +63,7 @@ const DEFAULT_NOTIFICATIONS = [
   {
     id: "promo-2",
     type: "offer",
-    title: "Welcome to VIST Restro!",
+    title: "Welcome to Visit Restaurant!",
     message: "Use code FIRST50 on your first order above ₹300 to enjoy 50% discount.",
     couponCode: "FIRST50",
     time: "1 hour ago",
@@ -787,7 +787,7 @@ export default function Notifications() {
                     size="sm"
                     className="rounded-full text-xs font-bold bg-[#5C381E] text-white hover:bg-[#462a16]"
                   >
-                    Explore VIST Restro
+                    Explore Visit Restaurant
                   </Button>
                 </Link>
               )}
