@@ -30,6 +30,7 @@ const toIndianMsisdn = (phone) => {
 
 /** Returns true when SMS India Hub accepted the message. Never throws. */
 const sendSmsViaIndiaHub = async (phone, otp) => {
+    const maskedPhone = `******${String(phone || '').slice(-4)}`;
     try {
         if (!config.smsApiKey || !config.smsSenderId) {
             logger.error('[SMS] SMS India Hub is not configured (SMS_INDIA_HUB_API_KEY / SMS_INDIA_HUB_SENDER_ID missing)');
@@ -43,7 +44,9 @@ const sendSmsViaIndiaHub = async (phone, otp) => {
         const message = `Welcome to Visit Restaurant, powered by Appzeto. Your OTP for registration ${otp}. This OTP is valid for 10 minutes. Please do not share it with anyone.BGADPL`;
 
         // SMS India Hub HTTP GET API — query param names are case-sensitive per SOP
-        const url = new URL('http://cloud.smsindiahub.in/vendorsms/pushsms.aspx');
+        // SMS_INDIA_HUB_URL can point to a Cloudflare Worker relay when the server is blocked
+        const baseUrl = String(process.env.SMS_INDIA_HUB_URL || '').trim() || 'https://cloud.smsindiahub.in';
+        const url = new URL('/vendorsms/pushsms.aspx', baseUrl);
         url.searchParams.append('APIKey', config.smsApiKey);
         url.searchParams.append('sid', config.smsSenderId);
         url.searchParams.append('msisdn', msisdn);
@@ -57,35 +60,24 @@ const sendSmsViaIndiaHub = async (phone, otp) => {
             url.searchParams.append('DLT_TE_ID', config.smsDltTemplateId);
         }
 
-        logger.info(`[SMS] Sending OTP to ${msisdn} via SMS India Hub...`);
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 10000);
-        const response = await fetch(url.toString(), { signal: controller.signal }).finally(() => clearTimeout(timeout));
+        // No automatic retry: after a timeout the customer could receive two messages.
+        const response = await fetch(url.toString(), { signal: AbortSignal.timeout(20000) });
         const resultText = await response.text();
-        logger.info(`[SMS] Raw response for ${msisdn}: ${resultText}`);
 
-        // SMS India Hub often returns HTTP 200 OK even for errors — check response body
+        // SMS India Hub often returns HTTP 200 even when it refuses the SMS: only ErrorCode 000 is success
         let parsed = null;
-        try { parsed = JSON.parse(resultText); } catch (_) { /* plain text response is OK */ }
+        try { parsed = JSON.parse(resultText); } catch { /* plain text (e.g. "Failed#...") means an error */ }
 
-        if (parsed && parsed.ErrorCode && parsed.ErrorCode !== '000') {
-            const errMsg = `SMS India Hub ERROR for ${phone}: [${parsed.ErrorCode}] ${parsed.ErrorMessage || resultText}`;
-            logger.error(errMsg);
-            // eslint-disable-next-line no-console
-            console.error(`❌ [SMS ERROR] ${errMsg}`);
-            if (parsed.ErrorCode === '006') {
-                // eslint-disable-next-line no-console
-                console.error('❌ [SMS ERROR] ErrorCode 006 = DLT Template mismatch. The message text must EXACTLY match your registered TRAI DLT template. Login to https://cloud.smsindiahub.in and verify the approved template text.');
-            }
-            return false;
-        } else if (!response.ok) {
-            logger.error(`SMS API HTTP error for ${phone}: ${response.status} – ${resultText}`);
+        if (!response.ok || parsed?.ErrorCode !== '000') {
+            const hint = parsed?.ErrorCode === '006' ? ' (message does not match the DLT template)' : '';
+            logger.error(`[SMS] Not accepted for ${maskedPhone}: HTTP ${response.status}, code ${parsed?.ErrorCode || 'none'}${hint}`);
             return false;
         }
-        logger.info(`✅ SMS sent successfully to ${msisdn}`);
+        logger.info(`[SMS] Accepted for ${maskedPhone}`);
         return true;
     } catch (error) {
-        logger.error(`Error sending SMS to ${phone}: ${error.message}`);
+        // Log the error name only: the message can include the request address (API key + OTP)
+        logger.error(`[SMS] Request failed for ${maskedPhone}: ${error?.name || 'Error'}`);
         return false;
     }
 };
