@@ -1,11 +1,12 @@
-import { useState, useEffect, useRef, useMemo, Fragment } from "react"
+import { useState, useEffect, useRef, useMemo, useCallback, Fragment } from "react"
 import { createPortal } from "react-dom"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { Plus, Minus, ArrowLeft, ChevronRight, Clock, MapPin, Phone, FileText, Utensils, UtensilsCrossed, Tag, Percent, Share2, ChevronUp, ChevronDown, X, Check, Settings, CreditCard, Wallet, Building2, Sparkles, Banknote, Zap, CheckCircle2, MessageCircle, Send, Mail, Copy, Coins, ShoppingCart, ShoppingBag } from "lucide-react"
+import { Plus, Minus, ArrowLeft, ChevronRight, Clock, MapPin, Phone, FileText, Utensils, UtensilsCrossed, Tag, Percent, Share2, ChevronUp, ChevronDown, X, Check, Settings, CreditCard, Wallet, Building2, Sparkles, Banknote, Zap, CheckCircle2, MessageCircle, Send, Mail, Copy, Coins, ShoppingCart } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import confetti from "canvas-confetti"
 
 import AnimatedPage from "@food/components/user/AnimatedPage"
+import CouponCelebration from "@food/components/user/CouponCelebration"
 import { Button } from "@food/components/ui/button"
 import { useCart } from "@food/context/CartContext"
 import { useProfile } from "@food/context/ProfileContext"
@@ -209,6 +210,8 @@ export default function Cart() {
 
   const [showCoupons, setShowCoupons] = useState(false)
   const [appliedCoupon, setAppliedCoupon] = useState(null)
+  const [couponCelebration, setCouponCelebration] = useState(null)
+  const closeCouponCelebration = useCallback(() => setCouponCelebration(null), [])
   const [couponCode, setCouponCode] = useState("")
   const [manualCouponCode, setManualCouponCode] = useState("")
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("cash")
@@ -1797,6 +1800,14 @@ export default function Cart() {
     }
   }
 
+  const celebrateCoupon = (code, pricingData, coupon) => {
+    const saved = Number(pricingData.appliedCoupon?.discount || pricingData.discount || 0)
+    const message = saved > 0
+      ? `You saved ${RUPEE_SYMBOL}${Number(saved.toFixed(2))}`
+      : coupon?.freeDelivery ? "Free delivery unlocked" : "Offer applied"
+    setCouponCelebration({ code, message })
+  }
+
   const handleApplyCoupon = async (coupon) => {
     if (coupon?.customerGroup === "new" && userOrderCount > 0) {
       toast.error("This coupon is only for first-time users")
@@ -1859,6 +1870,7 @@ export default function Cart() {
         setCouponCode(coupon.code)
         setManualCouponCode(coupon.code)
         setShowCoupons(false)
+        celebrateCoupon(coupon.code, pricingData, coupon)
       } catch (error) {
         debugError("Error recalculating pricing:", error)
         toast.error("Failed to apply coupon")
@@ -1949,7 +1961,7 @@ export default function Cart() {
         },
       )
       setShowCoupons(false)
-      toast.success("Coupon applied")
+      celebrateCoupon(inputCode, pricingData, matchedCoupon)
     } catch (error) {
       debugError("Error applying coupon code:", error)
       toast.error("Failed to apply coupon")
@@ -2515,13 +2527,7 @@ export default function Cart() {
 
   const handleContinueShopping = () => {
     setShowOrderSuccess(false)
-    if (activeCartTab === 'grocery') {
-      navigate('/food/user/under-250')
-    } else if (activeCartTab === 'accessories') {
-      navigate('/food/user/accessories')
-    } else {
-      navigate('/food')
-    }
+    navigate('/food')
   }
 
   // Empty cart state - but don't show if order success or placing order modal is active
@@ -2581,11 +2587,7 @@ export default function Cart() {
         </div>
         <div className="flex flex-col items-center justify-center py-20 px-4">
           <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mb-4">
-            {activeCartTab === 'grocery' ? (
-              <ShoppingCart className="h-10 w-10 text-gray-400" />
-            ) : activeCartTab === 'accessories' ? (
-              <ShoppingBag className="h-10 w-10 text-gray-400" />
-            ) : activeCartTab === 'all' ? (
+            {activeCartTab === 'all' ? (
               <ShoppingCart className="h-10 w-10 text-gray-400" />
             ) : (
               <Utensils className="h-10 w-10 text-gray-400" />
@@ -2627,10 +2629,10 @@ export default function Cart() {
               </Button>
               <div className="min-w-0">
                 <p className="text-xs md:text-sm text-white/80">
-                  {activeCartTab === 'all' ? 'Your Cart' : activeCartTab === 'grocery' ? 'Grocery Store' : activeCartTab === 'accessories' ? 'Accessories Store' : restaurantName}
+                  {activeCartTab === 'all' ? 'Your Cart' : restaurantName}
                 </p>
                 <p className="text-sm md:text-base font-medium text-white truncate">
-                  {activeCartTab === 'all' ? `${globalCart.length} items` : activeCartTab === 'grocery' || activeCartTab === 'accessories' ? "10-15 mins" : (restaurantData?.estimatedDeliveryTime || "30-40 mins")} to <span className="font-semibold">Location</span>
+                  {activeCartTab === 'all' ? `${globalCart.length} items` : (restaurantData?.estimatedDeliveryTime || "30-40 mins")} to <span className="font-semibold">Location</span>
                   <span className="text-white/70 ml-1 text-xs md:text-sm">{defaultAddress ? (formatFullAddress(defaultAddress) || defaultAddress?.formattedAddress || defaultAddress?.address || defaultAddress?.city || "Select address") : "Select address"}</span>
                 </p>
               </div>
@@ -2698,7 +2700,6 @@ export default function Cart() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start gap-1.5">
                             {/* Veg/Non-veg indicator */}
-                            {item.moduleType !== 'accessories' && (
                               <div
                                 className="w-3.5 h-3.5 md:w-4 md:h-4 border-[1.5px] flex items-center justify-center mt-0.5 flex-shrink-0 rounded-[3px]"
                                 style={{ borderColor: item.isVeg !== false && item.foodType !== 'Non-Veg' ? "#16a34a" : "#5C381E" }}
@@ -2708,7 +2709,6 @@ export default function Cart() {
                                   style={{ backgroundColor: item.isVeg !== false && item.foodType !== 'Non-Veg' ? "#16a34a" : "#5C381E" }}
                                 />
                               </div>
-                            )}
                             <p className="text-sm md:text-base font-medium text-gray-800 dark:text-gray-200 leading-tight line-clamp-2">{item.name}</p>
                           </div>
                           {item.variantName ? (
@@ -2949,7 +2949,7 @@ export default function Cart() {
               )}
 
               {/* Menu suggestions - dynamic Complete your meal */}
-              {completeMealConfig.isEnabled !== false && menuSuggestions.length > 0 && activeCartTab !== 'grocery' && activeCartTab !== 'accessories' && (
+              {completeMealConfig.isEnabled !== false && menuSuggestions.length > 0 && (
                 <div className="bg-white dark:bg-[#1a1a1a] px-4 md:px-6 py-5 rounded-2xl shadow-sm border border-slate-100 dark:border-gray-800">
                   <div className="flex items-center justify-between mb-3 md:mb-4">
                     <div className="flex items-center gap-2 md:gap-3">
@@ -3726,6 +3726,9 @@ export default function Cart() {
         )}
       </AnimatePresence>
 
+      {/* Coupon applied popup */}
+      <CouponCelebration celebration={couponCelebration} onClose={closeCouponCelebration} />
+
       {/* Order Success Celebration Page */}
       <AnimatePresence>
         {showOrderSuccess && (
@@ -3835,7 +3838,7 @@ export default function Cart() {
                         ? 'Paid via Wallet'
                         : completedPaymentMethod === 'razorpay'
                           ? 'Payment Successful'
-                          : 'Order Confirmed'}
+                          : 'Order Placed'}
                   </span>
                   {/* delivery scooter ride */}
                   <div className="relative w-24 h-6 overflow-hidden">

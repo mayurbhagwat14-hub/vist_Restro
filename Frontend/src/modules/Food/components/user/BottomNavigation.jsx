@@ -79,10 +79,6 @@ export default function BottomNavigation() {
   let categoryPath = activeModule.path;
   if (activeModuleId === "food") {
     categoryPath = "/food/user/categories";
-  } else if (activeModuleId === "accessories") {
-    categoryPath = "/food/user/accessories/categories";
-  } else if (activeModuleId === "grocery") {
-    categoryPath = "/food/user/under-250/categories";
   } else if (activeModuleId === "services") {
     categoryPath = "/food/user/services/categories";
   }

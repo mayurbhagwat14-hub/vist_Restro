@@ -50,7 +50,6 @@ import {
   Briefcase,
   LayoutGrid,
   ShoppingBag,
-  Watch,
   Coins,
   FileSpreadsheet,
 } from "lucide-react"
@@ -116,7 +115,6 @@ const iconMap = {
   Briefcase,
   LayoutGrid,
   ShoppingBag,
-  Watch,
 }
 
 const buildLabelDictionary = (menu = []) => {
@@ -157,8 +155,6 @@ export default function AdminSidebar({ isOpen = false, onClose, onCollapseChange
   const [codControlEnabled, setCodControlEnabled] = useState(true)
   const [adminAccessSectionEnabled, setAdminAccessSectionEnabled] = useState(true)
   const [rootLandingAndUnregisteredControlEnabled, setRootLandingAndUnregisteredControlEnabled] = useState(true)
-  const [groceryModuleEnabled, setGroceryModuleEnabled] = useState(false)
-  const [accessoriesModuleEnabled, setAccessoriesModuleEnabled] = useState(false)
   const [servicesModuleEnabled, setServicesModuleEnabled] = useState(false)
   const [canViewFeatureSettings, setCanViewFeatureSettings] = useState(false)
   const [adminUser, setAdminUser] = useState(() => {
@@ -238,8 +234,6 @@ export default function AdminSidebar({ isOpen = false, onClose, onCollapseChange
         const codFeature = rows.find((row) => row.key === "cod_control")
         const adminAccessFeature = rows.find((row) => row.key === "admin_access_section")
         const rootAndUnregisteredFeature = rows.find((row) => row.key === "root_landing_and_unregistered_control")
-        const groceryFeature = rows.find((row) => row.key === "module_grocery")
-        const accessoriesFeature = rows.find((row) => row.key === "module_accessories")
         const servicesFeature = rows.find((row) => row.key === "module_services")
         if (feature) {
           setRestaurantSubscriptionEnabled((prev) =>
@@ -259,16 +253,6 @@ export default function AdminSidebar({ isOpen = false, onClose, onCollapseChange
         if (rootAndUnregisteredFeature) {
           setRootLandingAndUnregisteredControlEnabled((prev) =>
             parseFeatureEnabled(rootAndUnregisteredFeature.isEnabled, prev)
-          )
-        }
-        if (groceryFeature) {
-          setGroceryModuleEnabled((prev) =>
-            parseFeatureEnabled(groceryFeature.isEnabled, prev)
-          )
-        }
-        if (accessoriesFeature) {
-          setAccessoriesModuleEnabled((prev) =>
-            parseFeatureEnabled(accessoriesFeature.isEnabled, prev)
           )
         }
         if (servicesFeature) {
@@ -301,16 +285,6 @@ export default function AdminSidebar({ isOpen = false, onClose, onCollapseChange
       }
       if (detail.key === "root_landing_and_unregistered_control") {
         setRootLandingAndUnregisteredControlEnabled((prev) =>
-          parseFeatureEnabled(detail.isEnabled, prev)
-        )
-      }
-      if (detail.key === "module_grocery") {
-        setGroceryModuleEnabled((prev) =>
-          parseFeatureEnabled(detail.isEnabled, prev)
-        )
-      }
-      if (detail.key === "module_accessories") {
-        setAccessoriesModuleEnabled((prev) =>
           parseFeatureEnabled(detail.isEnabled, prev)
         )
       }
@@ -362,13 +336,7 @@ export default function AdminSidebar({ isOpen = false, onClose, onCollapseChange
       }
 
       if (section.type !== "section" || !Array.isArray(section.items)) return section
-      if (
-        section.label === "GROCERY MANAGEMENT" ||
-        section.label === "ACCESSORIES MANAGEMENT" ||
-        section.label === "SERVICE MANAGEMENT"
-      ) {
-        return null
-      }
+      if (section.label === "SERVICE MANAGEMENT") return null
       return {
         ...section,
         items: section.items
@@ -429,8 +397,6 @@ export default function AdminSidebar({ isOpen = false, onClose, onCollapseChange
     codControlEnabled,
     restaurantSubscriptionEnabled,
     rootLandingAndUnregisteredControlEnabled,
-    groceryModuleEnabled,
-    accessoriesModuleEnabled,
     servicesModuleEnabled
   ])
 

@@ -14,6 +14,7 @@ import BottomNavigation from "./BottomNavigation"
 import DesktopNavbar from "./DesktopNavbar"
 import LocationSelectorOverlay from "./LocationSelectorOverlay"
 import { useUserNotifications } from "../../hooks/useUserNotifications"
+import HandoverOtpBanner from "./HandoverOtpBanner"
 
 // Create SearchOverlay context with default value
 const SearchOverlayContext = createContext({
@@ -227,10 +228,6 @@ export default function UserLayout() {
     "/user/categories",
     "/user/orders",
     "/user/profile",
-    "/user/under-250",
-    "/user/under-250/categories",
-    "/user/accessories",
-    "/user/accessories/categories",
     "/user/services",
     "/user/services/categories",
   ])
@@ -241,8 +238,6 @@ export default function UserLayout() {
     !isCheckoutOrAddressPage &&
     !isInvoicePage &&
     !isRestaurantDetailsPage
-
-  const isUnder250 = normalizedPath === "/under-250" || normalizedPath === "/user/under-250"
 
   // Desktop Navbar visibility rule (exclude auth, checkout, profile subpages, and orders pages)
   const isCartOrCheckoutPage =
@@ -269,13 +264,7 @@ export default function UserLayout() {
   const isCategoriesPage =
     normalizedPath === "/categories" ||
     normalizedPath === "/user/categories" ||
-    normalizedPath === "/food/user/categories" ||
-    normalizedPath === "/under-250/categories" ||
-    normalizedPath === "/user/under-250/categories" ||
-    normalizedPath === "/food/user/under-250/categories" ||
-    normalizedPath === "/accessories/categories" ||
-    normalizedPath === "/user/accessories/categories" ||
-    normalizedPath === "/food/user/accessories/categories"
+    normalizedPath === "/food/user/categories"
   const showDesktopNavbar = !isAuthPage && !isCartOrCheckoutPage && !isProfileSubpage && !isOffersPage && !isCategoriesPage
 
   return (
@@ -304,6 +293,7 @@ export default function UserLayout() {
                   </ErrorBoundary>
                 </main>
                 {showBottomNav && <BottomNavigation />}
+                <HandoverOtpBanner />
               </LocationSelectorProvider>
             </SearchOverlayProvider>
           </OrdersProvider>

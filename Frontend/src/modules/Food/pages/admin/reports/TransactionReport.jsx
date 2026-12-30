@@ -248,20 +248,6 @@ export default function TransactionReport() {
 
             <div className="relative flex-1 min-w-0">
               <select
-                value={tempFilters.moduleType}
-                onChange={(e) => setTempFilters(prev => ({ ...prev, moduleType: e.target.value }))}
-                className="w-full px-2.5 py-1.5 pr-5 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs appearance-none cursor-pointer"
-              >
-                <option value="all">All Modules</option>
-                <option value="food">Food</option>
-                <option value="grocery">Grocery</option>
-                <option value="accessories">Accessories</option>
-              </select>
-              <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
-            </div>
-
-            <div className="relative flex-1 min-w-0">
-              <select
                 value={tempFilters.time}
                 onChange={(e) => setTempFilters(prev => ({ ...prev, time: e.target.value }))}
                 className="w-full px-2.5 py-1.5 pr-5 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs appearance-none cursor-pointer"
@@ -461,11 +447,7 @@ export default function TransactionReport() {
                         <div className="flex flex-col gap-0.5">
                           <span className="text-[10px] text-slate-700">{transaction.orderId}</span>
                           <span className={`w-fit px-1 py-0.2 rounded text-[7px] font-semibold uppercase ${
-                            transaction.moduleType === 'grocery' 
-                              ? 'bg-amber-100 text-amber-700' 
-                              : transaction.moduleType === 'accessories' 
-                                ? 'bg-purple-100 text-purple-700' 
-                                : 'bg-blue-100 text-blue-700'
+                            'bg-blue-100 text-blue-700'
                           }`}>
                             {transaction.moduleType || 'food'}
                           </span>

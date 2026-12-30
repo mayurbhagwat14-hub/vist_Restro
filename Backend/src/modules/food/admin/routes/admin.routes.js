@@ -15,7 +15,6 @@ import * as deliveryAreaController from '../controllers/deliveryArea.controller.
 import { FoodAdmin } from '../../../../core/admin/admin.model.js';
 import { requireAdminPermission, requireAnyAdminPermission, resolveActionByMethod } from '../../../../core/roles/adminPermission.middleware.js';
 import * as adminPromotionsController from '../controllers/adminPromotions.controller.js';
-import * as adminGroceryController from '../controllers/adminGrocery.controller.js';
 import * as adminGlobalOrdersController from '../controllers/adminGlobalOrders.controller.js';
 
 const router = express.Router();
@@ -83,7 +82,6 @@ const SECTION_BY_RESOURCE = {
     reports: 'report_management',
     'feedback-experiences': 'report_management',
     'pages-social-media': 'pages_social_media',
-    grocery: 'grocery_management',
     'fee-settings': 'system_settings',
     'feature-settings': 'system_settings',
     'business-settings': 'system_settings',
@@ -192,23 +190,6 @@ router.get('/feature-settings', adminController.getFeatureSettings);
 router.patch('/feature-settings/:key', adminController.updateFeatureSetting);
 router.get('/complete-your-meal', adminController.getCompleteYourMealSettings);
 router.put('/complete-your-meal', adminController.updateCompleteYourMealSettings);
-
-// ==========================
-// GROCERY MANAGEMENT
-// ==========================
-router.get('/grocery/categories', adminGroceryController.getGroceryCategories);
-router.post('/grocery/categories', adminGroceryController.createGroceryCategory);
-router.put('/grocery/categories/:id', adminGroceryController.updateGroceryCategory);
-router.delete('/grocery/categories/:id', adminGroceryController.deleteGroceryCategory);
-
-router.get('/grocery/products', adminGroceryController.getGroceryProducts);
-router.post('/grocery/products', adminGroceryController.createGroceryProduct);
-router.delete('/grocery/products/bulk', adminGroceryController.bulkDeleteGroceryProducts);
-router.put('/grocery/products/:id', adminGroceryController.updateGroceryProduct);
-router.delete('/grocery/products/:id', adminGroceryController.deleteGroceryProduct);
-
-router.get('/grocery/orders', adminGroceryController.getGroceryOrders);
-router.post('/grocery/seed', adminGroceryController.seedGroceryData);
 
 // ==========================
 // PROMOTIONS & CAMPAIGNS

@@ -162,29 +162,8 @@ const normalizeCartData = (rawCart) => {
         }
       })
       
-  // Deduplicate and merge corrupted grocery/accessories items from local storage
-  const mergedCart = [];
-  for (const item of normalized) {
-    if (item.moduleType === 'grocery' || item.moduleType === 'accessories') {
-      const existing = mergedCart.find(i => 
-        (i.moduleType === 'grocery' || i.moduleType === 'accessories') &&
-        i.itemId === item.itemId &&
-        String(i.storeId || i.restaurantId || "") === String(item.storeId || item.restaurantId || "") &&
-        String(i.variant || i.size || "") === String(item.variant || item.size || "")
-      );
-
-      if (existing) {
-        existing.quantity += item.quantity;
-      } else {
-        mergedCart.push(item);
-      }
-    } else {
-      mergedCart.push(item);
-    }
-    
-  }
-
-  return mergedCart;
+  // Grocery/accessories were removed from the app: drop such items left in old saved carts
+  return normalized.filter((item) => !["grocery", "accessories"].includes(item.moduleType));
 }
 
 const resolveCartEntryId = (items, itemId, variantId = "") => {
@@ -309,31 +288,8 @@ export function CartProvider({ children }) {
     const baseItemId = item.itemId || item.productId || item.foodId || item.id || item._id;
     const moduleType = item.moduleType || item.category || undefined;
 
-    let itemIdToUse = item.id;
-    let existing = null;
-
-    if (moduleType === 'grocery' || moduleType === 'accessories') {
-      const baseId = String(baseItemId);
-      const storeId = String(item.storeId || item.restaurantId || "");
-      const variantStr = String(item.variant || item.size || "");
-
-      existing = safeCart.find(i => {
-        const iModule = i.moduleType || i.category || undefined;
-        if (iModule !== moduleType) return false;
-        
-        const iBaseId = String(i.itemId || i.productId || i.foodId || i.id || i._id || "");
-        const iStoreId = String(i.storeId || i.restaurantId || "");
-        const iVariantStr = String(i.variant || i.size || "");
-
-        return iBaseId === baseId && iStoreId === storeId && iVariantStr === variantStr;
-      });
-
-      if (existing) {
-        itemIdToUse = existing.id;
-      }
-    } else {
-      existing = safeCart.find((i) => i.id === item.id);
-    }
+    const itemIdToUse = item.id;
+    const existing = safeCart.find((i) => i.id === item.id);
 
     const currentQty = existing ? existing.quantity : 0
 
@@ -541,9 +497,6 @@ export function CartProvider({ children }) {
     const normalizedItems = normalizeCartData(items).filter((item) => {
       const quantity = Number(item?.quantity)
       if (!item?.id || !Number.isFinite(quantity) || quantity <= 0) return false;
-      // Grocery and accessories items don't need a restaurantId
-      const moduleType = item?.moduleType || item?.category || undefined;
-      if (moduleType === 'grocery' || moduleType === 'accessories') return true;
       // Food items need at least a restaurantId or restaurant name
       return !!(item?.restaurantId || item?.restaurant);
     })
@@ -604,8 +557,7 @@ export function CartProvider({ children }) {
       setCart(safeCart)
       return
     }
-    // Only validate food items
-    const foodItems = safeCart.filter(item => item.moduleType !== 'grocery');
+    const foodItems = safeCart;
     if (foodItems.length === 0) return;
     
     // Get unique restaurant IDs and names from food items only
@@ -636,8 +588,6 @@ export function CartProvider({ children }) {
         const firstRestaurantNameNormalized = normalizeName(firstRestaurantName);
         
         return safePrev.filter((item) => {
-          if (item.moduleType === 'grocery') return true; // keep all grocery items
-          
           const itemRestaurantId = item?.restaurantId;
           const itemRestaurantName = item?.restaurant;
           const itemRestaurantNameNormalized = normalizeName(itemRestaurantName);

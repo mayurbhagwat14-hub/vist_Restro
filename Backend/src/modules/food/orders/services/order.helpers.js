@@ -202,7 +202,10 @@ export function normalizeOrderForClient(orderDoc) {
       ? order.restaurantId
       : String((order.restaurantIds && order.restaurantIds[0]) || order.restaurantId || ""),
     deliveryState: {
-      status: order?.deliveryState?.status || ""
+      status: order?.deliveryState?.status || "",
+      // Tells "on the way" from "arrived at your doorstep"; orderStatus is "picked_up" for both.
+      // Before pickup the phase must not hide the kitchen status, so it is left out.
+      ...(order?.orderStatus === "picked_up" && { currentPhase: order.deliveryState?.currentPhase }),
     }
   };
 }
@@ -432,17 +435,9 @@ export async function broadcastNewOrderToAdmin(order) {
     };
     
     const totalAmount = payload.pricing?.total ?? payload.pricing?.finalTotal ?? payload.pricing?.amount ?? 0;
-    let moduleName = 'Food';
-    let link = '/admin/food/orders/all';
-    if (payload.moduleType === 'grocery') {
-        moduleName = 'Grocery';
-        link = '/admin/food/grocery-orders/all';
-    } else if (payload.moduleType === 'accessories') {
-        moduleName = 'Accessories';
-        link = '/admin/food/accessories-orders/all';
-    }
+    const link = '/admin/food/orders/all';
 
-    const notifTitle = `New ${moduleName} Order`;
+    const notifTitle = 'New Food Order';
     const notifMessage = `Order #${payload.orderId} was placed. Total: ₹${Number(totalAmount).toFixed(2)}.`;
 
     await createAdminNotification({
@@ -523,7 +518,7 @@ export function emitDeliveryDropOtpToUser(order, plainOtp) {
   void notifyOwnerSafely(
     { ownerType: "USER", ownerId: order.userId },
     {
-      title: "Delivery OTP",
+      title: "Arrived at your doorstep! 🛵",
       body: `OTP: ${plainOtp}. Share it with your delivery partner to receive order #${orderId}.`,
       data: {
         type: "delivery_drop_otp",

@@ -5,6 +5,7 @@ import { orderAPI } from "@food/api"
 import { useCart } from "@food/context/CartContext"
 import { toast } from "sonner"
 import { getCompanyNameAsync } from "@food/utils/businessSettings"
+import { getCustomerStatusLabel } from "@food/utils/orderStatus"
 const debugLog = (...args) => { }
 const debugWarn = (...args) => { }
 const debugError = (...args) => { }
@@ -85,7 +86,7 @@ export default function Orders() {
     if (status === 'out_for_delivery' || status === 'outForDelivery') return 'outForDelivery'
     if (status === 'ready' || status === 'preparing') return 'preparing'
     if (String(status).toLowerCase().includes('cancel')) return 'cancelled'
-    return status || 'confirmed'
+    return status || 'created'
   }
 
 
@@ -202,6 +203,7 @@ export default function Orders() {
               mongoId: order._id,
               orderId: order.orderId || order._id?.toString(), // Keep orderId for display
               status: isRestaurantCancelled ? 'restaurant_cancelled' : getOrderStatus({ ...order, status: backendStatus }),
+              deliveryPhase: order.deliveryState?.currentPhase || '',
               originalStatus: originalStatus, // Keep original status for reference
               createdAt: createdAt.toISOString(),
               address: order.address || order.deliveryAddress || {},
@@ -306,8 +308,11 @@ export default function Orders() {
       }
     }
     document.addEventListener("visibilitychange", handleVisibilityChange)
+    // Live update from the server, e.g. the rider picked the order up.
+    window.addEventListener("orderStatusNotification", fetchOrders)
 
     return () => {
+      window.removeEventListener("orderStatusNotification", fetchOrders)
       clearInterval(pollInterval)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
     }
@@ -348,12 +353,6 @@ export default function Orders() {
 
   // Handle reorder
   const handleReorder = (order) => {
-    const isGroceryOrAccessories = 
-      order?.moduleType === 'grocery' || 
-      order?.moduleType === 'accessories' || 
-      String(order?.orderId || order?.order_id || "").startsWith("GRO-") || 
-      String(order?.orderId || order?.order_id || "").startsWith("ACC-")
-
     // Safely extract string restaurantId — may be a populated Mongoose object
     const rawRestaurantId = order.restaurantId;
     const restaurantIdStr = rawRestaurantId
@@ -364,15 +363,13 @@ export default function Orders() {
 
     const restaurantTarget = order.restaurantSlug || restaurantIdStr
 
-    if ((!isGroceryOrAccessories && !restaurantTarget) || !order.items?.length) {
+    if (!restaurantTarget || !order.items?.length) {
       toast.info('Order items or restaurant information not available')
       return
     }
 
     // Detect order-level moduleType
-    const orderModuleType = order.moduleType || 
-      (String(order?.orderId || '').startsWith('GRO-') ? 'grocery' :
-       String(order?.orderId || '').startsWith('ACC-') ? 'accessories' : 'food');
+    const orderModuleType = order.moduleType || 'food';
 
     const reorderItems = order.items
       .map((item, index) => {
@@ -719,7 +716,7 @@ export default function Orders() {
                      order.status === 'cancelled' ? 'Cancelled' :
                      order.status === 'preparing' ? 'Preparing' :
                      order.status === 'outForDelivery' ? 'Out for delivery' :
-                     order.status === 'confirmed' ? 'Order confirmed' : 'Pending'}
+                     order.status === 'confirmed' ? 'Order confirmed' : getCustomerStatusLabel(order.status, order.deliveryPhase)}
                   </span>
                 </div>
               </div>

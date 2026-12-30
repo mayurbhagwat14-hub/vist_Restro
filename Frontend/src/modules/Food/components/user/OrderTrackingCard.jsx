@@ -34,6 +34,7 @@ const CookingAnimation = memo(() => (
 
 import { useOrders } from "@food/context/OrdersContext";
 import { orderAPI } from "@food/api";
+import { getCustomerStatusLabel } from "@food/utils/orderStatus";
 
 const getOrderKey = (order) => order?.id || order?._id || order?.orderId || null;
 
@@ -356,12 +357,14 @@ function OrderTrackingCardInner({ hasBottomNav = true }) {
     const p = String(orderPhase);
 
     if (s === "confirmed") return "Order confirmed";
-    if (s === "preparing" || s === "created" || s === "pending") return "Preparing your order";
+    if (s === "created" || s === "pending") return getCustomerStatusLabel(s);
+    if (s === "preparing") return "Preparing your order";
     if (s === "ready_for_pickup") return "Ready for pickup";
 
+    // The order status stays "picked_up" at the door, so the later step is checked first.
+    if (s === "reached_drop" || p === "at_drop") return "Arrived at your doorstep";
+    if (s === "picked_up" || p === "en_route_to_delivery") return "Order is on the way";
     if (s === "reached_pickup" || p === "at_pickup") return "Delivery partner reached restaurant";
-    if (s === "picked_up" || p === "en_route_to_delivery") return "On the way";
-    if (s === "reached_drop" || p === "at_drop") return "Arrived near you";
 
     if (s === "delivered" || p === "delivered" || p === "completed") return "Delivered";
     return "Preparing your order";

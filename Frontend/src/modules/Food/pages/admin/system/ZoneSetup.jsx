@@ -517,7 +517,7 @@ export default function ZoneSetup({ variant = "app" }) {
             <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
               {isDelivery
                 ? "Draw the areas where delivery is available. Customers outside every active delivery zone see \"Delivery is not available at your location right now.\" If no delivery zone is active, delivery works across the whole app zone."
-                : "Define operational boundaries for Food, Grocery, Accessories, and Services."}
+                : "Define operational boundaries for Food and Services."}
             </p>
           </div>
           <Button

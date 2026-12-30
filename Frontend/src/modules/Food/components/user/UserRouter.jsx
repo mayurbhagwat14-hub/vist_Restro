@@ -8,8 +8,6 @@ import ProtectedRoute from "@food/components/ProtectedRoute"
 
 // Home & Discovery
 const Home = lazy(() => import("@food/pages/user/Home"))
-const Under250 = lazy(() => import("@food/pages/user/Under250"))
-const Accessories = lazy(() => import("@food/pages/user/Accessories"))
 const Services = lazy(() => import("@food/pages/user/Services"))
 const ServiceCategoryDetails = lazy(() => import("@food/pages/user/services/ServiceCategoryDetails"))
 const Categories = lazy(() => import("@food/pages/user/Categories"))
@@ -18,7 +16,6 @@ const Restaurants = lazy(() => import("@food/pages/user/restaurants/Restaurants"
 const RestaurantDetails = lazy(() => import("@food/pages/user/restaurants/RestaurantDetails"))
 const SearchResults = lazy(() => import("@food/pages/user/search/ProfessionalSearch"))
 const GlobalSearchResults = lazy(() => import("@food/pages/user/search/GlobalSearchResults"))
-const ProductDetail = lazy(() => import("@food/pages/user/ProductDetail"))
 
 // Cart
 const Cart = lazy(() => import("@food/pages/user/cart/Cart"))
@@ -79,8 +76,6 @@ const OrderHelp = lazy(() => import("@food/pages/user/help/OrderHelp"))
 
 // Notifications
 const Notifications = lazy(() => import("@food/pages/user/Notifications"))
-const AccessoriesCategories = lazy(() => import("@food/pages/user/AccessoriesCategories"))
-const GroceryCategories = lazy(() => import("@food/pages/user/GroceryCategories"))
 const ServicesCategories = lazy(() => import("@food/pages/user/ServicesCategories"))
 
 // Wallet
@@ -109,7 +104,6 @@ export default function UserRouter() {
           <Route path="restaurants/:slug" element={<RestaurantDetails />} />
           <Route path="search" element={<SearchResults />} />
           <Route path="global-search" element={<GlobalSearchResults />} />
-          <Route path="product/:id" element={<ProductDetail />} />
 
           {/* Cart - Now Public */}
           <Route path="cart" element={<Cart />} />

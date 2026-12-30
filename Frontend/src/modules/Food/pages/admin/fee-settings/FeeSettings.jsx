@@ -646,7 +646,7 @@ export default function FeeSettings() {
                     placeholder="25"
                   />
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Base delivery fee for Grocery & Accessories
+                    Used when no distance range matches
                   </p>
                 </div>
 

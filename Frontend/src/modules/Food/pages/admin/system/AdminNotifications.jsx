@@ -83,8 +83,6 @@ export default function AdminNotifications() {
                       if (item?.path) {
                         let targetPath = item.path;
                         if (targetPath === '/admin/food/orders') targetPath = '/admin/food/orders/all';
-                        if (targetPath === '/admin/food/grocery-orders') targetPath = '/admin/food/grocery-orders/all';
-                        if (targetPath === '/admin/food/accessories-orders') targetPath = '/admin/food/accessories-orders/all';
                         navigate(targetPath);
                       }
                     }}

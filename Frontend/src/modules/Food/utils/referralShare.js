@@ -41,7 +41,7 @@ export const generateReferralShareMessage = ({ companyName = "Visit Restaurant",
   return [
     `🎉 Join me on ${appName}!`,
     ``,
-    `Order delicious food, fresh groceries & more delivered right to your door! 🍔🍕🛍️`,
+    `Order delicious food, snacks & more delivered right to your door! 🍔🍕🛍️`,
     ``,
     `📲 Download the App from Google Play Store:`,
     `${playStoreUrl}`,

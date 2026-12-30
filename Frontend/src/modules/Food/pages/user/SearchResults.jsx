@@ -23,7 +23,7 @@ const filterOptions = [
   { id: 'under-30-mins', label: 'Under 30 mins' },
   { id: 'price-match', label: 'Price Match', hasIcon: true },
   { id: 'flat-50-off', label: 'Flat 50% OFF', hasIcon: true },
-  { id: 'under-250', label: 'Grocery' },
+  { id: 'under-250', label: 'Under ₹99' },
   { id: 'rating-4-plus', label: 'Rating 4.0+' },
 ]
 const SEARCH_HISTORY_KEY = "user_recent_searches_v1"
@@ -62,14 +62,6 @@ export default function SearchResults() {
     },
     'food:restaurant:update': () => {
       console.log('[SearchResults] Restaurant updated via socket, refetching...');
-      setRefetchTrigger(prev => prev + 1);
-    },
-    'grocery:product:update': () => {
-      console.log('[SearchResults] Grocery product updated via socket, refetching...');
-      setRefetchTrigger(prev => prev + 1);
-    },
-    'accessories:product:update': () => {
-      console.log('[SearchResults] Accessories product updated via socket, refetching...');
       setRefetchTrigger(prev => prev + 1);
     },
     'services:item:update': () => {

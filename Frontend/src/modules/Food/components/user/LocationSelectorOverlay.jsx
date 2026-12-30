@@ -2927,7 +2927,7 @@ export default function LocationSelectorOverlay({ isOpen, onClose }) {
           {/* Live Google Map at Top */}
           <div
             className="relative bg-gray-200 dark:bg-gray-800"
-            style={{ height: "210px" }}
+            style={{ height: "clamp(240px, 32vh, 280px)" }}
           >
             <div
               ref={mapContainerRef}

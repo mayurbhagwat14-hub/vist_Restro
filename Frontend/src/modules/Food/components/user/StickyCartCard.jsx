@@ -23,9 +23,6 @@ export default function StickyCartCard() {
 
   // Handle fly-to-cart animation when product is added
   useEffect(() => {
-    // Disable card animation for Grocery and Accessories since they have pre-existing page animations
-    if (activeModule === 'grocery' || activeModule === 'accessories') return
-
     if (lastAddEvent && lastAddEvent.sourcePosition && linkRef.current) {
       const { product, sourcePosition } = lastAddEvent
       if ((product?.moduleType || 'food') !== activeModule) return

@@ -232,6 +232,10 @@ async function getPartnerCashCapacity(deliveryPartnerId) {
   };
 }
 
+const ON_THE_WAY_TITLE = 'Order is on the way! 🛵';
+const getOnTheWayMessage = (displayOrderId) =>
+  `Your delivery partner has picked up order #${displayOrderId} and is heading your way.`;
+
 function emitOrderUpdate(order, deliveryPartnerId, options = {}) {
   const shouldSendMilestonePush = options?.sendMilestonePush !== false;
   try {
@@ -239,7 +243,7 @@ function emitOrderUpdate(order, deliveryPartnerId, options = {}) {
     if (io) {
       const dv =
         order.deliveryVerification?.toObject?.() || order.deliveryVerification;
-      const readableId = order.orderId || (order._id ? `FOD-${order._id.toString().slice(-6).toUpperCase()}` : '');
+      const readableId = order.order_id || (order._id ? `FOD-${order._id.toString().slice(-6).toUpperCase()}` : '');
       const payload = {
         orderMongoId: order._id?.toString?.(),
         orderId: readableId,
@@ -256,7 +260,14 @@ function emitOrderUpdate(order, deliveryPartnerId, options = {}) {
         'order_status_update',
         payload,
       );
-      io.to(rooms.user(order.userId)).emit('order_status_update', payload);
+      // Pickup is the moment the customer waits for, so the open app shows a real sentence too.
+      const isPickup = order.orderStatus === 'picked_up' && shouldSendMilestonePush;
+      io.to(rooms.user(order.userId)).emit(
+        'order_status_update',
+        isPickup
+          ? { ...payload, title: ON_THE_WAY_TITLE, message: getOnTheWayMessage(readableId) }
+          : payload,
+      );
     }
 
     // Only send push notifications for key delivery milestones when explicitly allowed.
@@ -275,17 +286,17 @@ function emitOrderUpdate(order, deliveryPartnerId, options = {}) {
     const displayOrderId = order.order_id || orderId;
 
     if (status === 'picked_up') {
-      userTitle = 'Order on the way!';
-      userBody = `Partner has picked up your order #${orderId} and is heading your way.`;
+      userTitle = ON_THE_WAY_TITLE;
+      userBody = getOnTheWayMessage(displayOrderId);
       riderTitle = 'Order picked up!';
       riderBody = `You have picked up order #${displayOrderId}. Proceed to the customer location.`;
     } else if (status === 'reached_drop') {
       userTitle = 'Partner nearby!';
-      userBody = `Your delivery partner has reached your location for order #${orderId}.`;
+      userBody = `Your delivery partner has reached your location for order #${displayOrderId}.`;
       riderTitle = 'Arrived at drop!';
       riderBody = `You have reached the customer location for order #${displayOrderId}.`;
     } else if (status === 'delivered') {
-      userTitle = `Order #${orderId} delivered!`;
+      userTitle = `Order #${displayOrderId} delivered!`;
       userBody = 'Hope you enjoyed your meal! Don\'t forget to rate your experience.';
       riderTitle = 'Delivery successful!';
       riderBody = `Order #${displayOrderId} has been successfully delivered.`;
@@ -806,7 +817,7 @@ export async function acceptOrderDelivery(orderId, deliveryPartnerId) {
         { ownerType: 'USER', ownerId: order.userId },
         {
           title: `Delivery partner assigned`,
-          body: `A delivery partner has accepted Order #${order._id.toString()}.`,
+          body: `A delivery partner has accepted Order #${order.order_id || order._id.toString()}.`,
           data: {
             type: 'delivery_accepted',
             orderId: order._id.toString(),
@@ -1029,7 +1040,12 @@ export async function confirmPickupDelivery(orderId, deliveryPartnerId, billImag
 
   const from = order.orderStatus;
   const nextStatus = 'picked_up';
-  if (!isStatusAdvance(from, nextStatus)) {
+  // Admin may already have marked the order "Out for delivery" (which told the customer).
+  // The rider must still be able to confirm the pickup, or the trip gets stuck.
+  const isMarkedByAdmin =
+    from === nextStatus &&
+    !['en_route_to_delivery', 'at_drop'].includes(order.deliveryState?.currentPhase);
+  if (!isMarkedByAdmin && !isStatusAdvance(from, nextStatus)) {
       throw new ValidationError(`Order is already at status '${from}'. Cannot re-mark as '${nextStatus}'.`);
   }
   order.orderStatus = nextStatus;
@@ -1063,7 +1079,7 @@ export async function confirmPickupDelivery(orderId, deliveryPartnerId, billImag
 
   await order.save();
 
-  emitOrderUpdate(order, deliveryPartnerId);
+  emitOrderUpdate(order, deliveryPartnerId, { sendMilestonePush: !isMarkedByAdmin });
   enqueueOrderEvent('picked_up', {
     orderMongoId: order._id?.toString?.(),
     orderId: order._id.toString(),
@@ -1087,8 +1103,10 @@ export async function confirmReachedDropDelivery(orderId, deliveryPartnerId) {
 
   assertNotCancelled(order);
 
+  // orderStatus is still 'picked_up' here, so a milestone push would repeat "Order on the way"
+  // on top of the OTP the customer needs.
   if (order.deliveryVerification?.dropOtp?.verified) {
-    emitOrderUpdate(order, deliveryPartnerId);
+    emitOrderUpdate(order, deliveryPartnerId, { sendMilestonePush: false });
     return sanitizeOrderForExternal(order);
   }
 
@@ -1164,7 +1182,7 @@ export async function confirmReachedDropDelivery(orderId, deliveryPartnerId) {
   if (!isOfflineOrder && order.deliveryOtp) {
     emitDeliveryDropOtpToUser(order, String(order.deliveryOtp || '').trim());
   }
-  emitOrderUpdate(order, deliveryPartnerId);
+  emitOrderUpdate(order, deliveryPartnerId, { sendMilestonePush: false });
   enqueueOrderEvent('reached_drop', {
     orderMongoId: order._id?.toString?.(),
     orderId: order._id.toString(),
@@ -1243,7 +1261,8 @@ export async function completeDelivery(orderId, deliveryPartnerId, body = {}) {
   const { otp, ratings, paymentMethod: selectedPaymentMethod } = body;
 
   const isOfflineOrder = order.orderSource === 'admin_offline';
-  const dropOtpRequired = Boolean(!isOfflineOrder && order.deliveryVerification?.dropOtp?.required);
+  // Always required: skipping "reached drop" must not let an order be completed without the OTP.
+  const dropOtpRequired = !isOfflineOrder;
 
   // 1. Handover OTP Verification (Only required for online orders)
   if (
@@ -1405,7 +1424,6 @@ export async function completeDelivery(orderId, deliveryPartnerId, body = {}) {
       note: `Rider finalized payment as ${finalPayMethod}. Order is now delivered.`,
     });
   } catch (txErr) {
-    import('fs').then(fs => fs.appendFileSync('c:\\Users\\princeb\\.gemini\\antigravity-ide\\brain\\6e556dc8-03b6-43c7-8fad-7c0a061a566e\\scratch\\txErr.log', txErr.stack + '\\n'));
     logger.error(`Failed to update transaction status for order ${order._id}:`, txErr);
   }
 
@@ -1438,6 +1456,13 @@ export async function updateOrderStatusDelivery(orderId, deliveryPartnerId, orde
   if (!isStatusAdvance(from, orderStatus)) {
       throw new ValidationError(`Current order status '${from}' is further ahead than '${orderStatus}'. Order cannot be moved backwards.`);
   }
+  if (
+    orderStatus === 'delivered' &&
+    order.orderSource !== 'admin_offline' &&
+    !order.deliveryVerification?.dropOtp?.verified
+  ) {
+    throw new ValidationError('Verify the customer handover OTP before completing delivery.');
+  }
   order.orderStatus = orderStatus;
   pushStatusHistory(order, {
     byRole: 'DELIVERY_PARTNER',
@@ -1447,6 +1472,7 @@ export async function updateOrderStatusDelivery(orderId, deliveryPartnerId, orde
   });
   await order.save();
 
+  emitOrderUpdate(order, deliveryPartnerId);
   enqueueOrderEvent('delivery_status_updated', {
     orderMongoId: order._id?.toString?.(),
     orderId: order._id.toString(),

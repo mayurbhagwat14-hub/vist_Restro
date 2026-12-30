@@ -326,6 +326,8 @@ const orderSchema = new mongoose.Schema(
         restaurantNote: { type: String, default: '', trim: true, maxlength: 300 },
         acceptanceWindowSeconds: { type: Number, default: 240, min: 1 },
         acceptanceDeadlineAt: { type: Date, default: null },
+        /** Kitchen time the admin set while accepting the order. */
+        prepTimeMinutes: { type: Number, default: null, min: 1, max: 120 },
         sendCutlery: { type: Boolean, default: true },
         deliveryFleet: { type: String, default: 'standard', trim: true },
         scheduledAt: { type: Date, default: null },

@@ -196,10 +196,17 @@ const buildMessagePayload = (payload = {}, token) => {
         priority: 'high',
         notification: {
             channel_id: 'default',
-            // sound: 'default',
+            sound: 'default',
+            notification_priority: 'PRIORITY_HIGH',
+            visibility: 'PUBLIC',
             default_vibrate_timings: true,
             default_light_settings: true
         }
+    };
+
+    message.apns = {
+        headers: { 'apns-priority': payload.dataOnly ? '5' : '10' },
+        payload: { aps: payload.dataOnly ? { 'content-available': 1 } : { sound: 'default' } }
     };
 
     message.webpush = {
@@ -281,21 +288,14 @@ export const upsertFirebaseDeviceToken = async ({ ownerType, ownerId, token, pla
         throw new Error(`Unsupported owner type: ${ownerType}`);
     }
 
-    const doc = await model.findById(ownerId);
-    if (!doc) {
+    // Direct updates: saving the whole profile would fail when an unrelated old field is invalid.
+    const field = getTokenFieldForPlatform(normalizedPlatform);
+    const { matchedCount } = await model.updateOne({ _id: ownerId }, { $pull: { [field]: normalizedToken } });
+    if (!matchedCount) {
         console.error(`[FCM-DEBUG] upsert - Owner profile not found for id ${ownerId}`);
         throw new Error('Owner profile not found.');
     }
-
-    const field = getTokenFieldForPlatform(normalizedPlatform);
-    const existingTokens = Array.isArray(doc[field]) ? doc[field] : [];
-    console.log(`[FCM-DEBUG] upsert - Current tokens in DB count: ${existingTokens.length}`);
-    
-    const tokens = normalizeTokenList([...existingTokens, normalizedToken]);
-    doc[field] = tokens;
-    
-    await doc.save();
-    console.log(`[FCM-DEBUG] upsert - Token list updated. New count: ${tokens.length}`);
+    await model.updateOne({ _id: ownerId }, { $push: { [field]: { $each: [normalizedToken], $slice: -10 } } });
     return { success: true };
 };
 
@@ -327,6 +327,22 @@ export const removeFirebaseDeviceToken = async ({ ownerType, ownerId, token, pla
     return { success: true };
 };
 
+const SEND_ATTEMPTS = 3;
+
+/** One FCM request; a busy or unreachable Firebase is tried again so a status update is not lost. */
+const postFcmMessage = async (url, options) => {
+    for (let attempt = 1; ; attempt += 1) {
+        const isLast = attempt === SEND_ATTEMPTS;
+        try {
+            const response = await fetch(url, { ...options, signal: AbortSignal.timeout(8000) });
+            if (isLast || (response.status !== 429 && response.status < 500)) return response;
+        } catch (error) {
+            if (isLast) throw error;
+        }
+        await new Promise((done) => setTimeout(done, attempt * 500));
+    }
+};
+
 export const sendPushNotification = async (tokens, payload = {}) => {
     const projectId = getFirebaseProjectId();
     const accessToken = await getFirebaseAccessToken();
@@ -340,7 +356,7 @@ export const sendPushNotification = async (tokens, payload = {}) => {
         uniqueTokens.map(async (token) => {
             const message = buildMessagePayload(payload, token);
             try {
-                const response = await fetch(FCM_SEND_URL(projectId), {
+                const response = await postFcmMessage(FCM_SEND_URL(projectId), {
                     method: 'POST',
                     headers: {
                         Authorization: `Bearer ${accessToken}`,

@@ -22,8 +22,9 @@ import { orderAPI, restaurantAPI } from "@food/api"
 import apiClient from "@/services/api/axios"
 import { useCart } from "@food/context/CartContext"
 import { toast } from "sonner"
-import { getCompanyNameAsync, getCachedSettings } from "@food/utils/businessSettings"
-import { generateThermalInvoice } from "@food/utils/generateThermalInvoice"
+import { getCompanyNameAsync } from "@food/utils/businessSettings"
+import InvoiceSheet from "@food/components/user/InvoiceSheet"
+import { getCustomerStatusLabel, canCustomerCancelOrder } from "@food/utils/orderStatus"
 import { suppressForegroundNotification } from "@food/utils/firebaseMessaging"
 const debugLog = (...args) => { }
 const debugWarn = (...args) => { }
@@ -42,6 +43,7 @@ export default function UserOrderDetails() {
   const [hoveredStars, setHoveredStars] = useState({})
   const [submittedRatings, setSubmittedRatings] = useState({})
 
+  const [showInvoice, setShowInvoice] = useState(false)
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [cancellationReason, setCancellationReason] = useState('')
   const [isCancelling, setIsCancelling] = useState(false)
@@ -125,6 +127,25 @@ export default function UserOrderDetails() {
 
     fetchOrderDetails()
   }, [orderId, navigate])
+
+  // Live update from the server, e.g. the rider picked the order up.
+  useEffect(() => {
+    const handleStatus = ({ detail }) => {
+      if (!detail?.orderStatus) return
+      setOrder((prev) =>
+        prev && String(prev._id) === String(detail.orderMongoId)
+          ? {
+              ...prev,
+              status: detail.orderStatus,
+              orderStatus: detail.orderStatus,
+              deliveryState: { ...prev.deliveryState, ...detail.deliveryState },
+            }
+          : prev
+      )
+    }
+    window.addEventListener("orderStatusNotification", handleStatus)
+    return () => window.removeEventListener("orderStatusNotification", handleStatus)
+  }, [])
 
   const handleCopyOrderId = async () => {
     if (!order) return
@@ -243,62 +264,9 @@ export default function UserOrderDetails() {
     (pricing.originalItemTotal || 0) -
     (pricing.subtotal || 0)
 
-  const isGroceryOrAccessories =
-    order?.moduleType === 'grocery' ||
-    order?.moduleType === 'accessories' ||
-    String(order?.orderId || order?.order_id || "").startsWith("GRO-") ||
-    String(order?.orderId || order?.order_id || "").startsWith("ACC-")
-
-  const getCallNumber = () => {
-    if (isGroceryOrAccessories) {
-      const settings = getCachedSettings()
-      if (settings?.phone?.number) {
-        const country = settings.phone.countryCode || ""
-        const num = settings.phone.number
-        return `${country}${num}`.replace(/[^\d+]/g, '')
-      }
-      return ""
-    }
-
-    // Check if order has a populated restaurantIds array (from backend)
-    const orderRestaurant = Array.isArray(order?.restaurantIds) && order.restaurantIds.length > 0
-      ? order.restaurantIds[0]
-      : null;
-
-    return (
-      orderRestaurant?.primaryContactNumber ||
-      orderRestaurant?.phone ||
-      restaurantObj.primaryContactNumber ||
-      restaurantObj.phone ||
-      restaurantObj.ownerPhone ||
-      restaurantObj.contactNumber ||
-      order.restaurantPhone ||
-      ""
-    )
-  }
-
-  const callNumber = getCallNumber()
-
-  const handleCallRestaurant = () => {
-    if (!callNumber) {
-      toast.error(isGroceryOrAccessories ? "Admin phone number not available" : "Restaurant phone number not available")
-      return
-    }
-    window.location.href = `tel:${callNumber}`
-  }
-  const handleDownloadSummary = async () => {
-    try {
-      await generateThermalInvoice(order, "food", null, { hideGst: true });
-      toast.success("Invoice downloaded successfully!");
-    } catch (error) {
-      console.error("Error generating PDF:", error);
-      toast.error("Failed to download invoice");
-    }
-  }
-
   const handleCancelOrder = () => {
     if (!order) return;
-    if (order?.status !== 'confirmed') {
+    if (!canCustomerCancelOrder(order?.status)) {
       toast.error('Order processing has started and it cannot be cancelled.');
       return;
     }
@@ -360,15 +328,13 @@ export default function UserOrderDetails() {
 
     const restaurantTarget = restaurantObj.slug || restaurantIdStr;
 
-    if ((!isGroceryOrAccessories && !restaurantTarget) || !items.length) {
+    if (!restaurantTarget || !items.length) {
       toast.error("Order items or restaurant information not available")
       return
     }
 
     // Detect order-level moduleType
-    const orderModuleType = currentOrder?.moduleType || order?.moduleType ||
-      (String(currentOrder?.orderId || '').startsWith('GRO-') ? 'grocery' :
-       String(currentOrder?.orderId || '').startsWith('ACC-') ? 'accessories' : 'food');
+    const orderModuleType = currentOrder?.moduleType || order?.moduleType || 'food';
 
     const reorderItems = items
       .map((item, index) => {
@@ -465,7 +431,7 @@ export default function UserOrderDetails() {
               <h2 className="font-semibold text-gray-800 dark:text-white">
                 {order.status === "delivered"
                   ? "Order was delivered"
-                  : "Order status: " + (order.status || "Processing")}
+                  : "Order status: " + getCustomerStatusLabel(order.status, order.deliveryState?.currentPhase)}
               </h2>
               {order.status === "delivered" && order.coinsEarned > 0 ? (
                 <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
@@ -535,17 +501,6 @@ export default function UserOrderDetails() {
         <div className="bg-white dark:bg-zinc-900 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-zinc-800">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold text-gray-800 dark:text-white">{restaurantName}</h3>
-
-            {/* Call button hidden for food orders as per user request, visible for grocery/accessories */}
-            {isGroceryOrAccessories && (
-              <button
-                type="button"
-                onClick={handleCallRestaurant}
-                className="w-8 h-8 rounded-full border border-gray-200 dark:border-zinc-700 flex items-center justify-center text-[#5C381E] hover:bg-orange-50 dark:hover:bg-orange-950/30"
-              >
-                <Phone className="w-4 h-4" />
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-2 mb-4">
@@ -576,7 +531,6 @@ export default function UserOrderDetails() {
           {items.map((item, idx) => (
             <div key={idx} className="flex justify-between items-start mt-2">
               <div className="flex items-center gap-2">
-                {(!order?.moduleType || order.moduleType !== 'accessories') && !String(order?.orderId || order?.order_id || "").startsWith("ACC-") && (
                   <div
                     className="w-3 h-3 md:w-4 md:h-4 border shrink-0 flex items-center justify-center"
                     style={{ borderColor: item.isVeg !== false && item.foodType !== 'Non-Veg' ? "#16a34a" : "#5C381E" }}
@@ -586,7 +540,6 @@ export default function UserOrderDetails() {
                       style={{ backgroundColor: item.isVeg !== false && item.foodType !== 'Non-Veg' ? "#16a34a" : "#5C381E" }}
                     />
                   </div>
-                )}
                 <div className="flex flex-col">
                   <span className="text-sm text-gray-700 dark:text-gray-300 font-medium">
                     {item.quantity || item.qty || 1} x {item.name}{item.variantName ? ` (${item.variantName})` : ""}
@@ -782,7 +735,7 @@ export default function UserOrderDetails() {
       <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-zinc-900 border-t border-gray-200 dark:border-zinc-800 p-4 z-20" style={{ paddingBottom: "calc(1rem + var(--app-safe-bottom, 0px))" }}>
         <div className="max-w-3xl mx-auto flex gap-3">
           {/* CANCELLATION BUTTON (Only visible before processing) */}
-          {order?.status === 'confirmed' && (
+          {canCustomerCancelOrder(order?.status) && (
             <button
               type="button"
               onClick={handleCancelOrder}
@@ -803,7 +756,7 @@ export default function UserOrderDetails() {
           </button>
           <button
             type="button"
-            onClick={handleDownloadSummary}
+            onClick={() => setShowInvoice(true)}
             className="flex-1 bg-white dark:bg-zinc-800 border border-[#5C381E] text-[#5C381E] py-3 rounded-lg font-semibold flex items-center justify-center gap-2 hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
           >
             <Download className="w-4 h-4" />
@@ -811,6 +764,8 @@ export default function UserOrderDetails() {
           </button>
         </div>
       </div>
+
+      {showInvoice && <InvoiceSheet order={order} onClose={() => setShowInvoice(false)} />}
 
       {/* Cancel Confirmation Dialog */}
       {showCancelDialog && (

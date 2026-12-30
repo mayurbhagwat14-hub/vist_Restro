@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback, memo } from "
 import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
 import confetti from "canvas-confetti"
+import { getCustomerStatusLabel, canCustomerCancelOrder } from "@food/utils/orderStatus"
 import {
   ArrowLeft,
   RefreshCw,
@@ -37,7 +38,6 @@ import { useProfile } from "@food/context/ProfileContext"
 import { useLocation as useUserLocation } from "@food/hooks/useLocation"
 import { orderAPI, restaurantAPI } from "@food/api"
 import { useCompanyName } from "@food/hooks/useCompanyName"
-import { getCachedSettings } from "@food/utils/businessSettings"
 import { useUserNotifications } from "@food/hooks/useUserNotifications"
 import { suppressForegroundNotification } from "@food/utils/firebaseMessaging"
 import circleIcon from "@food/assets/circleicon.png"
@@ -365,6 +365,7 @@ const transformOrderForTracking = (apiOrder, previousOrder = null, explicitResta
     // Last known rider position from the API (live updates arrive over the socket).
     riderLocation: apiOrder?.riderLocation || null,
     createdAt: apiOrder?.createdAt || previousOrder?.createdAt || null,
+    prepTimeMinutes: apiOrder?.prepTimeMinutes || previousOrder?.prepTimeMinutes || null,
     totalAmount: apiOrder?.pricing?.total || apiOrder?.totalAmount || previousOrder?.totalAmount || 0,
     deliveryFee: apiOrder?.pricing?.deliveryFee || apiOrder?.deliveryFee || previousOrder?.deliveryFee || 0,
     gst: apiOrder?.pricing?.tax || apiOrder?.pricing?.gst || apiOrder?.gst || apiOrder?.tax || previousOrder?.gst || 0,
@@ -820,22 +821,7 @@ export default function OrderTracking() {
     // Prevent event bubbling if necessary
     if (e && e.stopPropagation) e.stopPropagation();
 
-    const isGroceryOrAccessories =
-      order?.moduleType === 'grocery' ||
-      order?.moduleType === 'accessories' ||
-      String(order?.orderId || order?.order_id || "").startsWith("GRO-") ||
-      String(order?.orderId || order?.order_id || "").startsWith("ACC-");
-
-    let rawPhone = '';
-    if (isGroceryOrAccessories) {
-      const settings = getCachedSettings();
-      if (settings?.phone?.number) {
-        const country = settings.phone.countryCode || '';
-        const num = settings.phone.number;
-        rawPhone = `${country}${num}`;
-      }
-    } else {
-      rawPhone =
+    const rawPhone =
         order?.restaurantPhone ||
         order?.restaurantId?.phone ||
         order?.restaurantId?.ownerPhone ||
@@ -844,12 +830,11 @@ export default function OrderTracking() {
         order?.restaurant?.ownerPhone ||
         order?.restaurantId?.location?.phone ||
         '';
-    }
 
     const cleanPhone = String(rawPhone).replace(/[^\d+]/g, '');
 
     if (!cleanPhone || cleanPhone.length < 5) {
-      toast.error(isGroceryOrAccessories ? 'Admin phone number not available' : 'Restaurant phone number not available');
+      toast.error('Restaurant phone number not available');
       return;
     }
 
@@ -1084,7 +1069,7 @@ export default function OrderTracking() {
   useEffect(() => {
     const handleOrderStatusNotification = (event) => {
       const payload = event?.detail || {};
-      const { message, status, estimatedDeliveryTime, orderId: evtOrderId, orderMongoId } = payload;
+      const { message, status, orderId: evtOrderId, orderMongoId } = payload;
 
       const evtKeys = [evtOrderId, orderMongoId, payload?._id].filter(Boolean).map(String)
       const idMatches =
@@ -1109,6 +1094,9 @@ export default function OrderTracking() {
             return {
               ...prev,
               status: payload.orderStatus || payload.status || prev.status,
+              deliveryState: payload.deliveryState
+                ? { ...prev.deliveryState, ...payload.deliveryState }
+                : prev.deliveryState,
               note: payload.note || prev.note
             };
           });
@@ -1122,17 +1110,8 @@ export default function OrderTracking() {
         }
       }
 
-      // Show notification toast
+      // useUserNotifications already shows the message; a second toast here would cover it.
       if (message) {
-        toast.success(message, {
-          duration: 5000,
-          icon: '???',
-          position: 'top-center',
-          description: estimatedDeliveryTime
-            ? `Estimated delivery in ${Math.round(estimatedDeliveryTime / 60)} minutes`
-            : undefined
-        });
-
         // Optional: Vibrate device if supported
         if (navigator.vibrate) {
           navigator.vibrate([200, 100, 200]);
@@ -1151,7 +1130,7 @@ export default function OrderTracking() {
   const handleCancelOrder = () => {
     if (!order) return;
 
-    if (order?.status !== 'confirmed') {
+    if (!canCustomerCancelOrder(order?.status)) {
       toast.error('Order processing has started and it cannot be cancelled.');
       return;
     }
@@ -1320,14 +1299,16 @@ export default function OrderTracking() {
 
   const statusConfig = {
     placed: {
-      title: "Order Placed",
-      subtitle: "Waiting for restaurant to accept",
+      title: getCustomerStatusLabel("created"),
+      subtitle: "Waiting for your order to be accepted",
       color: "bg-green-600",
       iconType: 'food'
     },
     confirmed: {
       title: "Order Confirmed",
-      subtitle: "Restaurant has accepted your order",
+      subtitle: order.prepTimeMinutes
+        ? `Food will be ready in about ${order.prepTimeMinutes} mins`
+        : "Restaurant has accepted your order",
       color: "bg-green-600",
       iconType: 'food'
     },
@@ -1356,13 +1337,13 @@ export default function OrderTracking() {
       iconType: 'food'
     },
     on_way: {
-      title: "Out for delivery",
+      title: "Order is on the way",
       subtitle: typeof estimatedTime === 'number' ? `Arriving in ${estimatedTime} mins` : "Rider is out for delivery",
       color: "bg-green-600",
       iconType: 'rider'
     },
     at_drop: {
-      title: "Arrived at location",
+      title: "Arrived at your doorstep",
       subtitle: "Please come to the door",
       color: "bg-green-600",
       iconType: 'rider'
@@ -1435,7 +1416,7 @@ export default function OrderTracking() {
                 transition={{ delay: 0.9 }}
                 className="text-2xl font-bold text-gray-900 dark:text-white mt-6"
               >
-                Order Confirmed!
+                Order Placed!
               </motion.h1>
               <motion.p
                 initial={{ opacity: 0, y: 20 }}
@@ -1534,8 +1515,8 @@ export default function OrderTracking() {
           </div>
         </div>
 
-        {/* Cancel button visible ONLY while order is confirmed (before processing starts) */}
-        {order?.status === 'confirmed' && (
+        {/* Cancel button visible ONLY before processing starts */}
+        {canCustomerCancelOrder(order?.status) && (
           <motion.div
             className="bg-white dark:bg-zinc-900 rounded-xl p-4 shadow-sm border border-red-50 dark:border-zinc-800"
             initial={{ opacity: 0, y: 20 }}
@@ -1674,6 +1655,12 @@ export default function OrderTracking() {
               <ChevronRight className="w-4 h-4 text-gray-400" />
             </div>
           </div>
+        )}
+
+        {isDeliveredOrder && (
+          <Link to={`/user/orders/${orderId}/invoice`} className="flex items-center justify-center gap-2 py-4 bg-[#5C381E] text-white rounded-2xl shadow-sm font-bold text-sm hover:bg-[#482A14] transition-colors w-full">
+            <FileText className="w-4 h-4" /> Invoice
+          </Link>
         )}
 
         {isDeliveredOrder && (

@@ -79,10 +79,7 @@ export async function assertWithinDeliveryRadius(dto, items, feeSettings) {
  * Mutates the items in place so the created order stores the same, authoritative prices.
  */
 async function applyAuthoritativeFoodPrices(items, dto) {
-  const foodItems = items.filter((it) => {
-    const type = it.moduleType || dto.moduleType;
-    return (!type || type === "food" || type === "unified" || type === "all") && mongoose.Types.ObjectId.isValid(String(it.itemId || ""));
-  });
+  const foodItems = items.filter((it) => mongoose.Types.ObjectId.isValid(String(it.itemId || "")));
   if (!foodItems.length) return;
 
   const ids = [...new Set(foodItems.map((it) => String(it.itemId)))];
@@ -94,10 +91,7 @@ async function applyAuthoritativeFoodPrices(items, dto) {
     if (!doc) {
       // A restaurant dish that is no longer on the menu (e.g. stale cart after a menu change):
       // never fall back to the client's price.
-      if (it.restaurantId || dto.restaurantId) {
-        throw new ValidationError(`${it.name || "An item"} is no longer on the menu. Please remove it from your cart.`);
-      }
-      continue; // non-restaurant items (grocery/accessories) are priced by their own module
+      throw new ValidationError(`${it.name || "An item"} is no longer on the menu. Please remove it from your cart.`);
     }
     if (doc.isAvailable === false) {
       throw new ValidationError(`${doc.name} is currently unavailable. Please remove it from your cart.`);
@@ -200,7 +194,6 @@ export async function calculateOrderPricing(userId, dto) {
     }
 
     const fulfillmentSources = [];
-    let needsAdminSource = false;
     const requiredRestaurantIds = new Set();
     
     console.log("[DEBUG_BACKEND_PRICING] Received dto.moduleType:", dto.moduleType, "items count:", items.length);
@@ -210,9 +203,7 @@ export async function calculateOrderPricing(userId, dto) {
     for (const item of items) {
       const type = item.moduleType || dto.moduleType;
       console.log(`[DEBUG_BACKEND_PRICING] Processing item ${item.itemId}, type: ${type}`);
-      if (type === 'grocery' || type === 'accessories') {
-        needsAdminSource = true;
-      } else if (type === 'food') {
+      if (type === 'food') {
         if (item.restaurantId) {
           requiredRestaurantIds.add(String(item.restaurantId));
         } else if (dto.restaurantId) {
@@ -221,20 +212,6 @@ export async function calculateOrderPricing(userId, dto) {
       }
     }
     
-    console.log("[DEBUG_BACKEND_PRICING] Final needsAdminSource:", needsAdminSource, "requiredRestaurantIds:", Array.from(requiredRestaurantIds));
-
-    if (needsAdminSource) {
-      const { FoodAdmin } = await import('../../../../core/admin/admin.model.js');
-      const storeAdmin = await FoodAdmin.findOne({ adminType: 'super_admin' }).lean();
-      let originLat = storeAdmin?.latitude;
-      let originLng = storeAdmin?.longitude;
-      
-      if (originLat === null || originLng === null || originLat === undefined || originLng === undefined || typeof originLat !== 'number' || typeof originLng !== 'number') {
-        throw new ValidationError("Store coordinates are not configured by Admin. Cannot calculate delivery fee.");
-      }
-      fulfillmentSources.push({ lat: originLat, lng: originLng, type: 'admin' });
-    }
-
     if (requiredRestaurantIds.size > 0) {
       const restaurantIdsArray = Array.from(requiredRestaurantIds);
       const restaurants = await FoodRestaurant.find({ _id: { $in: restaurantIdsArray } }).select("status location").lean();

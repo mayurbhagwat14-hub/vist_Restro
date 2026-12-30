@@ -18,20 +18,6 @@ import {
     toggleTopBannerStatusController,
     updateTopBannerCategoryController
 } from '../controllers/topBanner.controller.js';
-import {
-    listUnder250BannersController,
-    uploadUnder250BannersController,
-    deleteUnder250BannerController,
-    updateUnder250BannerOrderController,
-    toggleUnder250BannerStatusController
-} from '../controllers/under250Banner.controller.js';
-import {
-    listAccessoriesBannersController,
-    uploadAccessoriesBannersController,
-    deleteAccessoriesBannerController,
-    updateAccessoriesBannerOrderController,
-    toggleAccessoriesBannerStatusController
-} from '../controllers/accessoriesBanner.controller.js';
 // Dining banner imports removed (module deleted)
 import {
     listHomePromotionBannersController,
@@ -56,8 +42,6 @@ import {
 } from '../controllers/exploreIcon.controller.js';
 import {
     getPublicHeroBannersController,
-    getPublicUnder250BannersController,
-    getPublicAccessoriesBannersController,
     getPublicExploreIconsController,
     getPublicHomePromotionBannersController,
     getPublicGourmetController,
@@ -108,27 +92,6 @@ router.patch('/top-banners/:id/status', toggleTopBannerStatusController);
 router.patch('/top-banners/:id/category', updateTopBannerCategoryController);
 
 // Admin under 250 banners
-router.get('/hero-banners/under-250', listUnder250BannersController);
-router.post(
-    '/hero-banners/under-250/multiple',
-    upload.array('files'),
-    uploadUnder250BannersController
-);
-router.delete('/hero-banners/under-250/:id', deleteUnder250BannerController);
-router.patch('/hero-banners/under-250/:id/order', updateUnder250BannerOrderController);
-router.patch('/hero-banners/under-250/:id/status', toggleUnder250BannerStatusController);
-
-// Admin accessories banners
-router.get('/hero-banners/accessories', listAccessoriesBannersController);
-router.post(
-    '/hero-banners/accessories/multiple',
-    upload.array('files'),
-    uploadAccessoriesBannersController
-);
-router.delete('/hero-banners/accessories/:id', deleteAccessoriesBannerController);
-router.patch('/hero-banners/accessories/:id/order', updateAccessoriesBannerOrderController);
-router.patch('/hero-banners/accessories/:id/status', toggleAccessoriesBannerStatusController);
-
 // Admin dining banners routes removed (module deleted)
 
 // Admin Home Promotion banners
@@ -164,8 +127,6 @@ router.patch(
 // Public landing endpoints (Food user app)
 router.get('/hero-banners/public', getPublicHeroBannersController);
 router.get('/top-banners/public', getPublicTopBannersController);
-router.get('/hero-banners/under-250/public', getPublicUnder250BannersController);
-router.get('/hero-banners/accessories/public', getPublicAccessoriesBannersController);
 router.get('/hero-banners/dining/public',
 );
 router.get('/explore-icons/public', getPublicExploreIconsController);

@@ -208,7 +208,9 @@ export async function acceptOrderAdminController(req, res, next) {
     try {
         const adminId = req.user?.userId;
         const orderId = req.params.orderId;
-        const order = await orderService.updateOrderStatusAdmin(orderId, 'confirmed', 'Order accepted by admin', adminId);
+        const order = await orderService.updateOrderStatusAdmin(orderId, 'confirmed', 'Order accepted by admin', adminId, {
+            prepTimeMinutes: req.body?.prepTimeMinutes
+        });
         return sendResponse(res, 200, 'Order accepted by admin', { order });
     } catch (err) {
         next(err);

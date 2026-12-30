@@ -57,9 +57,8 @@ function releaseSocket() {
  * @param {Object} listeners - Map of event names to callback functions
  * Example:
  *   usePublicSocket({
- *     'grocery:category:update': () => refetchCategories(),
- *     'grocery:product:update': () => refetchProducts(),
- *     'banner:update': (data) => { if (data.section === 'grocery') refetchBanners(); }
+ *     'food:item:update': () => refetchDishes(),
+ *     'offer:update': () => refetchOffers()
  *   });
  */
 export function usePublicSocket(listeners = {}) {

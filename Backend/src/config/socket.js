@@ -465,14 +465,14 @@ export const initSocket = async (server) => {
                 });
               }
               
-              // Re-emit OTP if user is in drop phase
-              if (role === 'USER' && state.activeOrder.handoverOtp) {
-                socket.emit('delivery_drop_otp', {
-                  orderId: state.activeOrder.orderId,
-                  otp: state.activeOrder.handoverOtp,
-                  message: 'Share this OTP with your delivery partner.'
-                });
-              }
+            }
+
+            // The rider is waiting at the door: give the customer the OTP again.
+            for (const item of state.dropOtps || []) {
+              socket.emit('delivery_drop_otp', {
+                ...item,
+                message: 'Share this OTP with your delivery partner.'
+              });
             }
             socket.emit('resync_complete', { timestamp: Date.now() });
             if (role === 'DELIVERY_PARTNER') {

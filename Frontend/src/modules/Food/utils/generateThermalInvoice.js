@@ -38,6 +38,10 @@ const imageUrlToDataUrl = async (url) => {
   }
 }
 
+/**
+ * Creates the receipt PDF and downloads it. With options.returnFile nothing is downloaded:
+ * the PDF file and the values printed on it are returned, and a failure is thrown.
+ */
 export const generateThermalInvoice = async (order, moduleType = "food", fallbackGst = null, options = {}) => {
     try {
       const { default: jsPDF } = await import("jspdf")
@@ -60,8 +64,8 @@ export const generateThermalInvoice = async (order, moduleType = "food", fallbac
 
       // Gather order data
       const orderId = order.orderId || order.id || "N/A"
-      const billNo = String(order.id || "").slice(-6).toUpperCase() || "N/A"
-      const customerName = formatDisplayText(order.customerName)
+      const billNo = String(order.id || order._id || "").slice(-6).toUpperCase() || "N/A"
+      const customerName = formatDisplayText(order.customerName || order.userId?.name)
       const items = Array.isArray(order.items) ? order.items : []
 
       const subtotal = toNumber(
@@ -71,8 +75,9 @@ export const generateThermalInvoice = async (order, moduleType = "food", fallbac
       const deliveryFee = toNumber(order.deliveryCharge ?? order.deliveryFee ?? order.pricing?.deliveryFee ?? 0)
       const taxAmount = toNumber(order.vatTax ?? order.taxAmount ?? order.tax ?? order.pricing?.tax ?? 0)
       const platformFee = toNumber(order.platformFee ?? order.pricing?.platformFee ?? 0)
+      const packagingFee = toNumber(order.packagingFee ?? order.pricing?.packagingFee ?? 0)
       const discountAmount = toNumber(order.couponDiscount ?? order.discountAmount ?? order.pricing?.discount ?? 0)
-      const totalAmount = toNumber(order.totalAmount ?? order.pricing?.total ?? (subtotal + deliveryFee + taxAmount + platformFee - discountAmount))
+      const totalAmount = toNumber(order.totalAmount ?? order.pricing?.total ?? (subtotal + deliveryFee + taxAmount + platformFee + packagingFee - discountAmount))
       const paymentType = order.paymentType || order.payment?.method || order.paymentMethod || "UPI"
 
       const totalItems = items.reduce((sum, item) => sum + toNumber(item.quantity || 1), 0)
@@ -119,15 +124,11 @@ export const generateThermalInvoice = async (order, moduleType = "food", fallbac
       let actualModuleType = order?.moduleType || order?.orderType || moduleType;
       const orderIdStr = String(order?.orderId || order?.id || "");
       if (!order?.moduleType && order?.id) {
-        if (orderIdStr.startsWith("GRO-")) actualModuleType = "grocery";
-        else if (orderIdStr.startsWith("ACC-")) actualModuleType = "accessories";
-        else if (orderIdStr.startsWith("SER-") || orderIdStr.startsWith("BOK-")) actualModuleType = "services";
+        if (orderIdStr.startsWith("SER-") || orderIdStr.startsWith("BOK-")) actualModuleType = "services";
       }
 
       let serviceSubText = "FOOD DELIVERY SERVICE"
-      if (actualModuleType === "grocery") serviceSubText = "GROCERY DELIVERY SERVICE"
-      else if (actualModuleType === "accessories") serviceSubText = "ACCESSORIES STORE SERVICE"
-      else if (actualModuleType === "services" || actualModuleType === "service") serviceSubText = "HOME BOOKING SERVICE"
+      if (actualModuleType === "services" || actualModuleType === "service") serviceSubText = "HOME BOOKING SERVICE"
       else if (actualModuleType && actualModuleType !== "food") serviceSubText = `${String(actualModuleType).toUpperCase()} SERVICE`
 
       center(`--- ${serviceSubText} ---`, y)
@@ -202,11 +203,12 @@ export const generateThermalInvoice = async (order, moduleType = "food", fallbac
       doc.text(`Sub Total (${totalItems} Items)`, margin, y); right(`Rs. ${subtotal.toFixed(2)}`, y); y += 4;
       if (deliveryFee > 0) { doc.text("Delivery Charge", margin, y); right(`Rs. ${deliveryFee.toFixed(2)}`, y); y += 4; }
       if (platformFee > 0) { doc.text("Platform Fee", margin, y); right(`Rs. ${platformFee.toFixed(2)}`, y); y += 4; }
+      if (packagingFee > 0) { doc.text("Packaging Fee", margin, y); right(`Rs. ${packagingFee.toFixed(2)}`, y); y += 4; }
       if (discountAmount > 0) { doc.text("Discount", margin, y); right(`-Rs. ${discountAmount.toFixed(2)}`, y); y += 4; }
 
       dashLine(y); y += 4;
 
-      let taxable = subtotal + deliveryFee + platformFee - discountAmount;
+      let taxable = subtotal + deliveryFee + platformFee + packagingFee - discountAmount;
       if (taxAmount > 0) {
         doc.text("Taxable Amount", margin, y); right(`Rs. ${taxable.toFixed(2)}`, y); y += 4;
         const halfTax = taxAmount / 2;
@@ -252,8 +254,21 @@ export const generateThermalInvoice = async (order, moduleType = "food", fallbac
       center("10:00 AM to 12:00 AM", y);
 
       const filename = `Visit_Restaurant_Receipt_${billNo}.pdf`;
+      if (options.returnFile) {
+        return {
+          file: new File([doc.output("blob")], filename, { type: "application/pdf" }),
+          details: {
+            orderId, orderDate, orderTime, subtotal, deliveryFee, platformFee, packagingFee, taxAmount, discountAmount, totalAmount, paymentType,
+            items: items.map((item) => {
+              const quantity = toNumber(item.quantity || 1)
+              return { name: item.name || item.itemName || item.title || "Item", quantity, amount: quantity * toNumber(item.price) }
+            }),
+          },
+        }
+      }
       doc.save(filename);
     } catch (error) {
+      if (options.returnFile) throw error
       debugError("Error generating PDF invoice:", error)
       alert("Failed to download PDF invoice. Please try again.")
     }

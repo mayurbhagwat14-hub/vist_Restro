@@ -12,8 +12,6 @@ const FEATURE_KEYS = {
     RAZORPAY_ONLINE_PAYMENT: 'razorpay_online_payment',
     ADMIN_ACCESS_SECTION: 'admin_access_section',
     ROOT_LANDING_AND_UNREGISTERED_CONTROL: 'root_landing_and_unregistered_control',
-    MODULE_GROCERY: 'module_grocery',
-    MODULE_ACCESSORIES: 'module_accessories',
     MODULE_SERVICES: 'module_services'
 };
 
@@ -45,16 +43,6 @@ export default function FeatureSettings() {
 
     const rootLandingAndUnregisteredControl = useMemo(
         () => features.find((item) => item.key === FEATURE_KEYS.ROOT_LANDING_AND_UNREGISTERED_CONTROL) || null,
-        [features]
-    );
-
-    const moduleGrocery = useMemo(
-        () => features.find((item) => item.key === FEATURE_KEYS.MODULE_GROCERY) || null,
-        [features]
-    );
-
-    const moduleAccessories = useMemo(
-        () => features.find((item) => item.key === FEATURE_KEYS.MODULE_ACCESSORIES) || null,
         [features]
     );
 
@@ -94,8 +82,6 @@ export default function FeatureSettings() {
             // Sync with local storage for instant multi-tab sync
             try {
                 const currentCache = JSON.parse(localStorage.getItem('app_module_settings_cache_v1') || '{}');
-                if (key === FEATURE_KEYS.MODULE_GROCERY) currentCache.grocery = Boolean(checked);
-                if (key === FEATURE_KEYS.MODULE_ACCESSORIES) currentCache.accessories = Boolean(checked);
                 if (key === FEATURE_KEYS.MODULE_SERVICES) currentCache.services = Boolean(checked);
                 localStorage.setItem('app_module_settings_cache_v1', JSON.stringify(currentCache));
             } catch {}
@@ -130,8 +116,6 @@ export default function FeatureSettings() {
             razorpayOnlinePayment,
             adminAccessSection,
             rootLandingAndUnregisteredControl,
-            moduleGrocery,
-            moduleAccessories,
             moduleServices
         ].filter(Boolean);
 

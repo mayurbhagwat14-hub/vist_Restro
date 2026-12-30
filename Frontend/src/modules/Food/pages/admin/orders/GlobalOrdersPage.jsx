@@ -12,7 +12,6 @@ export default function GlobalOrdersPage() {
   const { status } = useParams() // 'pending' or 'completed'
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
-  const [selectedModule, setSelectedModule] = useState("All")
   const navigate = useNavigate()
   const [assignOrder, setAssignOrder] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -45,11 +44,6 @@ export default function GlobalOrdersPage() {
   const title = status === 'pending' ? 'Pending Orders (All)' : 'Completed Orders (All)'
   const Icon = status === 'pending' ? Clock : CheckCircle
 
-  const filteredOrders = orders.filter(order => {
-    if (selectedModule === "All") return true
-    return order.category === selectedModule
-  })
-  
   return (
     <div className="flex flex-col gap-6 p-6">
       <div className="flex items-center gap-4">
@@ -62,26 +56,9 @@ export default function GlobalOrdersPage() {
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">{title}</h1>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400">Overview of {status} orders across Food, Grocery and Accessories</p>
+            <p className="text-sm text-neutral-500 dark:text-neutral-400">Overview of {status} orders</p>
           </div>
         </div>
-      </div>
-
-      {/* Module Filter Pills */}
-      <div className="flex flex-wrap items-center gap-2">
-        {["All", "Food", "Grocery", "Accessories"].map((mod) => (
-          <button
-            key={mod}
-            onClick={() => setSelectedModule(mod)}
-            className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${
-              selectedModule === mod
-                ? "bg-[#5C381E] text-white shadow-sm"
-                : "bg-white dark:bg-zinc-900 border border-neutral-200 dark:border-zinc-800 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-zinc-850"
-            }`}
-          >
-            {mod}
-          </button>
-        ))}
       </div>
 
       <Card className="border border-neutral-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
@@ -104,12 +81,12 @@ export default function GlobalOrdersPage() {
                   <tr>
                     <td colSpan={columnCount} className="px-6 py-8 text-center text-neutral-500 dark:text-neutral-400">Loading orders...</td>
                   </tr>
-                ) : filteredOrders.length === 0 ? (
+                ) : orders.length === 0 ? (
                   <tr>
                     <td colSpan={columnCount} className="px-6 py-8 text-center text-neutral-500 dark:text-neutral-400">No {status} orders found.</td>
                   </tr>
                 ) : (
-                  filteredOrders.map((order) => (
+                  orders.map((order) => (
                     <tr 
                       key={order._id} 
                       className="hover:bg-neutral-50 dark:hover:bg-zinc-850/50 transition-colors"
@@ -119,8 +96,6 @@ export default function GlobalOrdersPage() {
                         <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
                           order.category === 'Food' 
                             ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400' 
-                            : order.category === 'Accessories'
-                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400'
                             : 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400'
                         }`}>
                           {order.category}

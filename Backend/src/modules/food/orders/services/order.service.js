@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import { FoodOrder, FoodSettings } from '../models/order.model.js';
-import { GroceryOrder } from '../models/groceryOrder.model.js';
 // import { paymentSnapshotFromOrder } from './foodOrderPayment.service.js';
 import { logger } from '../../../../utils/logger.js';
 import { FoodUser } from '../../../../core/users/user.model.js';
@@ -251,6 +250,18 @@ async function expireUnacceptedOrders(filter = {}) {
     } catch (err) {
       logger.warn(`expireUnacceptedOrders socket emit failed: ${err?.message || err}`);
     }
+
+    void notifyOwnersSafely([{ ownerType: "USER", ownerId: updated.userId }], {
+      title: "Order Cancelled",
+      body: `Order #${updated.order_id || updated._id} was not accepted by the restaurant in time.`,
+      data: {
+        type: "order_status_update",
+        orderId: updated._id.toString(),
+        orderMongoId: updated._id.toString(),
+        orderStatus: updated.orderStatus,
+        link: `/food/user/orders/${updated._id.toString()}`,
+      },
+    });
   }
 
   return docs.length;
@@ -314,8 +325,6 @@ function toObjectId(id, fieldName = 'ID') {
 }
 
 import { FoodItem } from '../../admin/models/food.model.js';
-import { GroceryProduct } from '../../admin/models/groceryProduct.model.js';
-import { AccessoriesProduct } from '../../../accessories/models/accessoriesProduct.model.js';
 
 
 async function createUnifiedOrder(userId, dto) {
@@ -330,28 +339,16 @@ async function createUnifiedOrder(userId, dto) {
   console.log('--- createUnifiedOrder backend payload ---', JSON.stringify(dto.items, null, 2));
   for (const item of dto.items) {
     const mod = item.moduleType || (dto.moduleType !== 'unified' ? dto.moduleType : null);
-    if (!mod || !['food', 'grocery', 'accessories'].includes(mod)) {
+    if (mod !== 'food') {
       throw new Error(`Invalid or missing module type for item: ${item.name || item.itemId}`);
     }
-    if (mod === 'food') {
-      const dbItem = await FoodItem.findById(item.itemId);
-      if (!dbItem || dbItem.isAvailable === false) {
-        throw new Error(`Item Out of Stock: ${item.name}`);
-      }
-    } else if (mod === 'grocery') {
-      const dbItem = await GroceryProduct.findById(item.itemId);
-      if (!dbItem || dbItem.isActive === false) {
-        throw new Error(`Item Out of Stock: ${item.name}`);
-      }
-    } else if (mod === 'accessories') {
-      const dbItem = await AccessoriesProduct.findById(item.itemId);
-      if (!dbItem || dbItem.isActive === false) {
-        throw new Error(`Item Out of Stock: ${item.name}`);
-      }
+    const dbItem = await FoodItem.findById(item.itemId);
+    if (!dbItem || dbItem.isAvailable === false) {
+      throw new Error(`Item Out of Stock: ${item.name}`);
     }
   }
 
-  const moduleItems = { food: [], grocery: [], accessories: [] };
+  const moduleItems = { food: [] };
   for (const item of dto.items) {
     const mod = item.moduleType || (dto.moduleType !== 'unified' ? dto.moduleType : null);
     if (mod && moduleItems[mod]) {
@@ -367,7 +364,7 @@ async function createUnifiedOrder(userId, dto) {
   const grandSubtotal = Number(dto.pricing.subtotal) || 1;
   const createdOrderIds = [];
 
-  for (const mod of ['food', 'grocery', 'accessories']) {
+  for (const mod of ['food']) {
     const items = moduleItems[mod];
     if (!items || items.length === 0) continue;
 
@@ -396,12 +393,7 @@ async function createUnifiedOrder(userId, dto) {
       paymentMethod: originalPaymentMethod
     };
 
-    let orderObj;
-    if (mod === 'grocery' || mod === 'accessories') {
-      orderObj = await createGroceryOrder(userId, subDto, true);
-    } else {
-      orderObj = await createOrder(userId, subDto, true);
-    }
+    let orderObj = await createOrder(userId, subDto, true);
 
     if (orderObj.order) orderObj = orderObj.order;
     createdOrders.push(orderObj);
@@ -426,7 +418,6 @@ async function createUnifiedOrder(userId, dto) {
         };
 
         const { FoodOrder } = await import('../models/order.model.js');
-        const { GroceryOrder } = await import('../models/groceryOrder.model.js');
 
         for (const order of createdOrders) {
           order.payment.method = "razorpay";
@@ -436,16 +427,12 @@ async function createUnifiedOrder(userId, dto) {
           order.statusHistory.push({
             at: new Date(),
             byRole: "SYSTEM",
-            from: "confirmed",
+            from: "created",
             to: "pending_payment",
             note: "Unified order created, awaiting payment"
           });
 
-          if (order.moduleType === 'food') {
-            await FoodOrder.updateOne({ _id: order._id }, { $set: { payment: order.payment, orderStatus: order.orderStatus, statusHistory: order.statusHistory } });
-          } else {
-            await GroceryOrder.updateOne({ _id: order._id }, { $set: { payment: order.payment, orderStatus: order.orderStatus, statusHistory: order.statusHistory } });
-          }
+          await FoodOrder.updateOne({ _id: order._id }, { $set: { payment: order.payment, orderStatus: order.orderStatus, statusHistory: order.statusHistory } });
         }
       }
     }
@@ -489,10 +476,6 @@ export async function createOrder(userId, dto, bypassRazorpay = false) {
   }
 
   try {
-    if (dto.moduleType === 'grocery' || dto.moduleType === 'accessories') {
-      return await createGroceryOrder(userId, dto, bypassRazorpay);
-    }
-
     if (!dto.items || dto.items.length === 0) {
       throw new ValidationError('At least one item must be ordered');
     }
@@ -663,7 +646,7 @@ export async function createOrder(userId, dto, bypassRazorpay = false) {
       throw new ValidationError("This coupon cannot be applied to this order as it exceeds allowed limits.");
     }
 
-    const initialStatus = (paymentMethod === "razorpay" || paymentMethod === "card") ? "pending_payment" : "confirmed";
+    const initialStatus = (paymentMethod === "razorpay" || paymentMethod === "card") ? "pending_payment" : "created";
 
     // Pre-calculate coinsEarned when order is created based on active business settings
     let coinsEarned = 0;
@@ -745,7 +728,6 @@ export async function createOrder(userId, dto, bypassRazorpay = false) {
     }
 
     await order.save();
-    await deductStock(order.items, 'food');
 
     if (isWallet) {
       try {
@@ -790,8 +772,8 @@ export async function createOrder(userId, dto, bypassRazorpay = false) {
 
       if (!isAwaitingOnlinePayment) {
         await notifyOwnersSafely([{ ownerType: "USER", ownerId: userId }], {
-          title: "Order Confirmed! 🍔",
-          body: `Your order #${order.order_id || order._id} from ${restaurantDisplayString} has been placed successfully.`,
+          title: "Order Sent to Restaurant! 🍔",
+          body: `Your order #${order.order_id || order._id} from ${restaurantDisplayString} has been placed. We will notify you once it is accepted.`,
           image: "/vist-logo-bronze.png",
           data: {
             type: "order_created",
@@ -804,7 +786,7 @@ export async function createOrder(userId, dto, bypassRazorpay = false) {
 
       // Restaurant gets new-order request only when payment flow is eligible.
       await notifyRestaurantNewOrder(order);
-      if (initialStatus === "confirmed") {
+      if (initialStatus === "created") {
         broadcastNewOrderToAdmin(order);
       }
     } catch (err) {
@@ -857,17 +839,10 @@ export async function verifyPayment(userId, dto) {
     if (!valid) throw new ValidationError("Payment verification failed");
 
     // Unified order: find all sub-orders with this razorpayOrderId
-    const foodOrders = await FoodOrder.find({
+    const allOrders = await FoodOrder.find({
       "payment.razorpay.orderId": dto.razorpayOrderId,
       userId: new mongoose.Types.ObjectId(userId)
     });
-    
-    const groceryOrders = await GroceryOrder.find({
-      "payment.razorpay.orderId": dto.razorpayOrderId,
-      userId: new mongoose.Types.ObjectId(userId)
-    });
-
-    const allOrders = [...foodOrders, ...groceryOrders];
     if (allOrders.length === 0) throw new NotFoundError("Unified orders not found for this payment");
 
     let anyUpdated = false;
@@ -881,14 +856,14 @@ export async function verifyPayment(userId, dto) {
       order.payment.razorpay.signature = dto.razorpaySignature;
 
       const from = order.orderStatus;
-      order.orderStatus = "confirmed";
+      order.orderStatus = "created"; // stays here until the restaurant/admin accepts
 
       pushStatusHistory(order, {
         byRole: "USER",
         byId: userId,
         from: from,
-        to: "confirmed",
-        note: "Payment verified, order confirmed",
+        to: "created",
+        note: "Payment verified, order sent to restaurant",
       });
       await order.save();
       anyUpdated = true;
@@ -951,13 +926,6 @@ export async function verifyPayment(userId, dto) {
     userId: new mongoose.Types.ObjectId(userId),
   });
 
-  if (!order) {
-    order = await GroceryOrder.findOne({
-      ...identity,
-      userId: new mongoose.Types.ObjectId(userId),
-    });
-  }
-
   if (!order) throw new NotFoundError("Order not found");
   if (order.payment.status === "paid")
     return { order: normalizeOrderForClient(order), payment: order.payment };
@@ -974,14 +942,14 @@ export async function verifyPayment(userId, dto) {
   order.payment.razorpay.signature = dto.razorpaySignature;
 
   const from = order.orderStatus;
-  order.orderStatus = "confirmed";
+  order.orderStatus = "created"; // stays here until the restaurant/admin accepts
 
   pushStatusHistory(order, {
     byRole: "USER",
     byId: userId,
     from: from,
-    to: "confirmed",
-    note: "Payment verified, order confirmed",
+    to: "created",
+    note: "Payment verified, order sent to restaurant",
   });
   await order.save();
 
@@ -1058,259 +1026,22 @@ export async function listOrdersUser(userId, query) {
     orderStatus: { $ne: 'pending_payment' }
   };
 
-  const [foodDocs, groceryDocs] = await Promise.all([
+  const [docs, total] = await Promise.all([
     FoodOrder.find(filter)
       .populate("dispatch.deliveryPartnerId", "name phone rating totalRatings")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
       .lean(),
-    GroceryOrder.find(filter)
-      .populate("dispatch.deliveryPartnerId", "name phone rating totalRatings")
-      .lean()
+    FoodOrder.countDocuments(filter),
   ]);
 
-  const allDocs = [
-    ...foodDocs.map((doc) => ({ ...hidePartnerUntilAccepted(normalizeOrderForClient(doc)), moduleType: doc.moduleType || 'food' })),
-    ...groceryDocs.map((doc) => ({ ...hidePartnerUntilAccepted(normalizeOrderForClient(doc)), moduleType: doc.moduleType || 'grocery' }))
-  ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-
-  const total = allDocs.length;
-  const paginatedDocs = allDocs.slice(skip, skip + limit);
-
   return buildPaginatedResult({
-    docs: paginatedDocs,
+    docs: docs.map((doc) => ({ ...hidePartnerUntilAccepted(normalizeOrderForClient(doc)), moduleType: doc.moduleType || 'food' })),
     total,
     page,
     limit,
   });
-}
-
-async function createGroceryOrder(userId, dto, bypassRazorpay = false) {
-  // If this is a top-level single order call, enforce authoritative backend pricing
-  if (!bypassRazorpay) {
-    const backendPricingResult = await calculateOrderPricing(userId, dto);
-    if (dto.pricing?.couponCode && backendPricingResult.pricing.discount === 0) {
-      throw new ValidationError("This coupon cannot be applied to this order.");
-    }
-    // Trust backend calculation over frontend
-    dto.pricing = { ...dto.pricing, ...backendPricingResult.pricing };
-  }
-
-  const deliveryAddress = {
-    label: dto.address?.label || "Home",
-    name: dto.address?.name || dto.address?.fullName || dto.customerName || "",
-    fullName: dto.address?.fullName || dto.address?.name || dto.customerName || "",
-    street: dto.address?.street || "",
-    additionalDetails: dto.address?.additionalDetails || "",
-    city: dto.address?.city || "",
-    state: dto.address?.state || "",
-    zipCode: dto.address?.zipCode || "",
-    phone: dto.address?.phone || "",
-    location: dto.address?.location?.coordinates
-      ? { type: "Point", coordinates: dto.address.location.coordinates }
-      : undefined,
-  };
-
-  const paymentMethod = dto.paymentMethod === "card" ? "razorpay" : dto.paymentMethod;
-  const isCash = paymentMethod === "cash";
-  const isWallet = paymentMethod === "wallet";
-
-  const computedSubtotal = (dto.items || []).reduce((sum, item) => {
-    const price = Number(item?.price);
-    const qty = Number(item?.quantity);
-    if (!Number.isFinite(price) || !Number.isFinite(qty)) return sum;
-    return sum + Math.max(0, price) * Math.max(0, qty);
-  }, 0);
-
-  const normalizedPricing = {
-    subtotal: Number(dto.pricing?.subtotal ?? computedSubtotal) || 0,
-    tax: Number(dto.pricing?.tax ?? 0) || 0,
-    packagingFee: Number(dto.pricing?.packagingFee ?? 0) || 0,
-    deliveryFee: Number(dto.pricing?.deliveryFee ?? 0) || 0,
-    platformFee: Number(dto.pricing?.platformFee ?? 0) || 0,
-    discount: Number(dto.pricing?.discount ?? 0) || 0,
-    couponCode: dto.pricing?.couponCode ? String(dto.pricing.couponCode).trim().toUpperCase() : null,
-    total: Number(dto.pricing?.total ?? 0) || 0,
-    currency: String(dto.pricing?.currency || "INR"),
-  };
-
-  const computedTotal = Math.max(
-    0,
-    (Number.isFinite(normalizedPricing.subtotal) ? normalizedPricing.subtotal : 0) +
-    (Number.isFinite(normalizedPricing.tax) ? normalizedPricing.tax : 0) +
-    (Number.isFinite(normalizedPricing.packagingFee) ? normalizedPricing.packagingFee : 0) +
-    (Number.isFinite(normalizedPricing.deliveryFee) ? normalizedPricing.deliveryFee : 0) +
-    (Number.isFinite(normalizedPricing.platformFee) ? normalizedPricing.platformFee : 0) -
-    (Number.isFinite(normalizedPricing.discount) ? normalizedPricing.discount : 0)
-  );
-
-  if (!Number.isFinite(normalizedPricing.total) || normalizedPricing.total <= 0) {
-    normalizedPricing.total = Math.round(computedTotal * 100) / 100;
-  } else {
-    normalizedPricing.total = Math.round(normalizedPricing.total * 100) / 100;
-  }
-
-  const payment = {
-    method: paymentMethod,
-    status: isCash ? "cod_pending" : isWallet ? "paid" : "created",
-    amountDue: normalizedPricing.total || 0,
-    razorpay: {},
-    qr: {},
-  };
-
-  // Estimate platform profit to prevent negative profit transactions.
-  // Since grocery may not have a rider earning natively calculated yet, assume 0 for check.
-  let platformProfit = Math.max(0, 
-    (Number.isFinite(normalizedPricing.deliveryFee) ? normalizedPricing.deliveryFee : 0) +
-    (Number.isFinite(normalizedPricing.platformFee) ? normalizedPricing.platformFee : 0) -
-    (Number.isFinite(normalizedPricing.discount) ? normalizedPricing.discount : 0)
-  );
-  
-  if (platformProfit < 0) {
-    throw new ValidationError("This coupon cannot be applied to this order as it exceeds allowed limits.");
-  }
-
-  const initialStatus = (paymentMethod === "razorpay" || paymentMethod === "card") ? "pending_payment" : "confirmed";
-
-  const { FoodAdmin } = await import('../../../../core/admin/admin.model.js');
-  const storeAdmin = await FoodAdmin.findOne({ adminType: 'super_admin' }).lean();
-  let originLat = storeAdmin?.latitude || null;
-  let originLng = storeAdmin?.longitude || null;
-  let originAddress = storeAdmin?.address || '';
-
-  let dLat = dto.address?.latitude ?? dto.address?.location?.coordinates?.[1];
-  let dLng = dto.address?.longitude ?? dto.address?.location?.coordinates?.[0];
-
-  let distanceKm = null;
-  if (
-    typeof originLat === 'number' && typeof originLng === 'number' &&
-    typeof dLat === 'number' && typeof dLng === 'number'
-  ) {
-    const d = haversineKm(originLat, originLng, dLat, dLng);
-    distanceKm = Number.isFinite(d) ? d : null;
-  }
-
-  const order = new GroceryOrder({
-    userId: toObjectId(userId, 'User ID'),
-    moduleType: dto.moduleType || 'grocery',
-    zoneId: dto.zoneId ? toObjectId(dto.zoneId, 'Zone ID') : null,
-    items: (dto.items || []).map(item => ({
-      itemId: String(item.itemId || item.id),
-      name: item.name,
-      price: item.price,
-      quantity: item.quantity,
-      unit: item.unit || '',
-      image: item.image || '',
-      notes: item.notes || ''
-    })),
-    deliveryAddress,
-    deliveryDistance: distanceKm,
-    deliveryLatitude: dLat,
-    deliveryLongitude: dLng,
-    originLatitude: originLat,
-    originLongitude: originLng,
-    originAddress: originAddress,
-    customerName: String(dto.customerName || deliveryAddress.fullName || ""),
-    customerPhone: String(dto.customerPhone || deliveryAddress.phone || ""),
-    pricing: normalizedPricing,
-    payment,
-    orderStatus: initialStatus,
-    statusHistory: [
-      {
-        at: new Date(),
-        byRole: "SYSTEM",
-        from: "",
-        to: initialStatus,
-        note: initialStatus === "pending_payment" ? "Order created, awaiting payment" : "Order placed",
-      },
-    ],
-    note: String(dto.note || "").trim().slice(0, 300),
-    restaurantNote: String(dto.restaurantNote || "").trim().slice(0, 300)
-  });
-
-  let razorpayPayload = null;
-
-  if (!bypassRazorpay && paymentMethod === "razorpay" && isRazorpayConfigured()) {
-    const amountPaise = Math.round((normalizedPricing.total || 0) * 100);
-    if (amountPaise < 100)
-      throw new ValidationError("Amount too low for online payment");
-    try {
-      const rzOrder = await createRazorpayOrder(amountPaise, "INR", order._id.toString());
-      razorpayPayload = {
-        key: getRazorpayKeyId(),
-        orderId: rzOrder.id,
-        amount: rzOrder.amount,
-        currency: rzOrder.currency || "INR",
-      };
-      payment.razorpay = { orderId: rzOrder.id, paymentId: "", signature: "" };
-      payment.status = "created";
-      order.payment = payment;
-    } catch (err) {
-      logger.error(`Razorpay order creation failed: ${err.message}`);
-      throw new ValidationError(err?.message || "Payment gateway error");
-    }
-  }
-
-  await order.save();
-  await foodTransactionService.createInitialTransaction(order);
-  await deductStock(order.items, order.moduleType);
-
-  if (isWallet) {
-    try {
-      await userWalletService.deductWalletBalance(userId, order.pricing.total, `Payment for grocery order #${order.order_id || order._id}`, { orderId: order._id });
-    } catch (err) {
-      await GroceryOrder.deleteOne({ _id: order._id });
-      throw err;
-    }
-  }
-
-  try {
-    const isAwaitingOnlinePayment =
-      String(paymentMethod || "").toLowerCase() === "razorpay" &&
-      String(payment?.status || "").toLowerCase() !== "paid";
-
-    if (!isAwaitingOnlinePayment) {
-      await notifyOwnersSafely([{ ownerType: "USER", ownerId: userId }], {
-        title: "Grocery Order Confirmed! 🛒",
-        body: `Your grocery order #${order.order_id || order._id} has been placed successfully.`,
-        image: "/vist-logo-bronze.png",
-        data: {
-          type: "order_created",
-          orderId: String(order._id),
-          orderMongoId: order._id.toString(),
-          link: `/food/user/orders/${order._id.toString()}`,
-        },
-      });
-    }
-    if (initialStatus === "confirmed") {
-      broadcastNewOrderToAdmin(order);
-    }
-  } catch (err) {
-    logger.warn(`Notifications failed for grocery order ${order._id}: ${err.message}`);
-  }
-
-  // Handle Coupon usage (Only increment immediately if NOT awaiting online payment)
-  const isAwaitingOnlinePaymentForCoupon = String(paymentMethod || "").toLowerCase() === "razorpay" && String(payment?.status || "").toLowerCase() !== "paid";
-
-  if (!isAwaitingOnlinePaymentForCoupon) {
-    const couponCode = dto.pricing?.couponCode ? String(dto.pricing.couponCode).trim().toUpperCase() : "";
-    if (couponCode) {
-      try {
-        const offer = await FoodOffer.findOne({ couponCode }).lean();
-        if (offer) {
-          await FoodOffer.updateOne({ _id: offer._id }, { $inc: { usedCount: 1 } });
-          await FoodOfferUsage.updateOne(
-            { offerId: offer._id, userId: toObjectId(userId, 'User ID') },
-            { $inc: { count: 1 }, $set: { lastUsedAt: new Date() } },
-            { upsert: true },
-          );
-          broadcastPublicUpdate("offer:update", { action: "update", id: offer._id.toString() });
-        }
-      } catch (err) {
-        logger.error(`Coupon usage update failed: ${err.message}`);
-      }
-    }
-  }
-
-  return { order: normalizeOrderForClient(order), razorpay: razorpayPayload };
 }
 
 export async function getOrderById(
@@ -1328,21 +1059,9 @@ export async function getOrderById(
     .select("+deliveryOtp")
     .lean();
 
-  if (order) {
-    order.moduleType = order.moduleType || 'food';
-  } else {
-    order = await GroceryOrder.findOne(identity)
-      .populate("dispatch.deliveryPartnerId", "name fullName phone phoneNumber rating totalRatings profileImage avatar")
-      .populate("userId", "name fullName phone email")
-      .select("+deliveryOtp")
-      .lean();
-
-    if (order) {
-      order.moduleType = order.moduleType || 'grocery';
-    }
-  }
-
   if (!order) throw new NotFoundError("Order not found");
+
+  order.moduleType = order.moduleType || 'food';
 
   // If order document has 0 coinsEarned, dynamically resolve it from the user's wallet transactions
   if (!order.coinsEarned || order.coinsEarned === 0) {
@@ -1530,6 +1249,23 @@ export async function recoverStuckOrders() {
 
 export async function resyncState(userId, role) {
   if (role === "USER") {
+    // Every order whose rider is waiting at the door, not only the newest order.
+    const waiting = await FoodOrder.find({
+      userId: new mongoose.Types.ObjectId(userId),
+      orderStatus: { $not: /^(delivered|cancelled)/ },
+      "deliveryState.currentPhase": "at_drop",
+      "deliveryVerification.dropOtp.verified": { $ne: true },
+    })
+      .select("order_id +deliveryOtp")
+      .lean();
+    const dropOtps = waiting
+      .filter((item) => item.deliveryOtp)
+      .map((item) => ({
+        orderMongoId: String(item._id),
+        orderId: item.order_id || String(item._id),
+        otp: item.deliveryOtp,
+      }));
+
     const order = await FoodOrder.findOne({
       userId: new mongoose.Types.ObjectId(userId),
       orderStatus: {
@@ -1556,9 +1292,9 @@ export async function resyncState(userId, role) {
       ) {
         out.handoverOtp = order.deliveryOtp;
       }
-      return { activeOrder: out };
+      return { activeOrder: out, dropOtps };
     }
-    return { activeOrder: null };
+    return { activeOrder: null, dropOtps };
   }
 
   if (role === "DELIVERY_PARTNER") {
@@ -1585,16 +1321,9 @@ export async function cancelOrder(orderId, userId, reason) {
     userId: new mongoose.Types.ObjectId(userId),
   });
 
-  if (!order) {
-    order = await GroceryOrder.findOne({
-      ...identity,
-      userId: new mongoose.Types.ObjectId(userId),
-    });
-  }
-
   if (!order) throw new NotFoundError("Order not found");
 
-  const allowed = ["confirmed"];
+  const allowed = ["created", "confirmed"];
   if (!allowed.includes(order.orderStatus))
     throw new ValidationError("Order cannot be cancelled after processing has started.");
 
@@ -2183,7 +1912,7 @@ export async function listOrdersAdmin(query) {
     if (rawStatus && rawStatus !== "all") {
       switch (rawStatus) {
         case "pending":
-          filter.orderStatus = { $in: ["created", "confirmed", "pending"] };
+          filter.orderStatus = { $in: ["created", "pending"] };
           break;
         case "accepted":
           filter.orderStatus = { $in: ["accepted", "confirmed"] };
@@ -2312,21 +2041,6 @@ export async function listOrdersAdmin(query) {
       FoodOrder.countDocuments(foodFilter),
     ]);
     await resolveFoodOrdersItemRestaurants(docs);
-  } else if (moduleType === 'grocery' || moduleType === 'accessories') {
-    const groceryFilter = { ...filter };
-    groceryFilter.moduleType = moduleType;
-
-    [docs, total] = await Promise.all([
-      GroceryOrder.find(groceryFilter)
-        .select("+deliveryOtp")
-        .populate("userId", "name phone email")
-        .populate("dispatch.deliveryPartnerId", "name phone")
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      GroceryOrder.countDocuments(groceryFilter),
-    ]);
   } else {
     // moduleType === 'all'
     const foodFilter = { ...filter };
@@ -2337,31 +2051,35 @@ export async function listOrdersAdmin(query) {
       foodFilter.restaurantId = { $in: zoneRestaurantIds };
     }
 
-    const groceryFilter = { ...filter };
-
-    const [foodDocs, groceryDocs] = await Promise.all([
+    [docs, total] = await Promise.all([
       FoodOrder.find(foodFilter)
         .select("+deliveryOtp")
         .populate("userId", "name phone email")
         .populate("dispatch.deliveryPartnerId", "name phone")
         .populate("restaurantId", "restaurantName ownerPhone primaryContactNumber phone")
         .populate("restaurantIds", "restaurantName ownerPhone primaryContactNumber phone")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
         .lean(),
-      GroceryOrder.find(groceryFilter)
-        .select("+deliveryOtp")
-        .populate("userId", "name phone email")
-        .populate("dispatch.deliveryPartnerId", "name phone")
-        .lean(),
+      FoodOrder.countDocuments(foodFilter),
     ]);
+    await resolveFoodOrdersItemRestaurants(docs);
+  }
 
-    await resolveFoodOrdersItemRestaurants(foodDocs);
-
-    const allDocs = [...foodDocs, ...groceryDocs].sort(
-      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-    );
-
-    total = allDocs.length;
-    docs = allDocs.slice(skip, skip + limit);
+  // The new-order popup also shows "Nth order by X" and the accept countdown.
+  if (String(query.forPopup) === "true") {
+    const windowSeconds = await getOrderAcceptanceWindowSeconds();
+    await Promise.all(docs.map(async (doc) => {
+      doc.acceptanceWindowSeconds = windowSeconds;
+      const customerId = doc.userId?._id || doc.userId;
+      if (!customerId) return;
+      doc.customerOrderNumber = await FoodOrder.countDocuments({
+        userId: customerId,
+        createdAt: { $lte: doc.createdAt },
+        orderStatus: { $ne: "pending_payment" },
+      });
+    }));
   }
 
   const paginated = buildPaginatedResult({ docs: docs.map(d => normalizeOrderForClient(d)), total, page, limit });
@@ -2657,24 +2375,13 @@ export async function deleteOrderAdmin(orderId, adminId) {
   const identity = buildOrderIdentityFilter(orderId);
   if (!identity) throw new ValidationError("Order id required");
 
-  let order = await FoodOrder.findOne(identity).lean();
-  let isGrocery = false;
-
-  if (!order) {
-    order = await GroceryOrder.findOne(identity).lean();
-    if (order) isGrocery = true;
-  }
-
+  const order = await FoodOrder.findOne(identity).lean();
   if (!order) throw new NotFoundError("Order not found");
 
   const orderMongoId = order._id;
   const readableOrderId = String(order.orderId || order.order_id || orderMongoId.toString());
 
   // Keep support tickets but detach deleted order reference.
-  const deletePromise = isGrocery
-    ? GroceryOrder.deleteOne({ _id: orderMongoId })
-    : FoodOrder.deleteOne({ _id: orderMongoId });
-
   await Promise.all([
     FoodSupportTicket.updateMany(
       { orderId: orderMongoId },
@@ -2683,7 +2390,7 @@ export async function deleteOrderAdmin(orderId, adminId) {
     FoodTransaction.deleteMany({
       $or: [{ orderId: orderMongoId }, { orderReadableId: readableOrderId }],
     }),
-    deletePromise,
+    FoodOrder.deleteOne({ _id: orderMongoId }),
   ]);
 
   // Remove realtime tracking node if present.
@@ -2733,7 +2440,11 @@ export async function deleteOrderAdmin(orderId, adminId) {
   };
 }
 
-export async function updateOrderStatusAdmin(orderId, orderStatus, note = "", adminId) {
+export async function updateOrderStatusAdmin(orderId, orderStatus, note = "", adminId, { prepTimeMinutes } = {}) {
+  const hasPrepTime = prepTimeMinutes !== undefined && prepTimeMinutes !== null;
+  if (hasPrepTime && (!Number.isInteger(prepTimeMinutes) || prepTimeMinutes < 1 || prepTimeMinutes > 120)) {
+    throw new ValidationError("Food preparation time must be between 1 and 120 minutes");
+  }
   const identity = buildOrderIdentityFilter(orderId);
   let order = await FoodOrder.findOne(identity);
   if (!order) throw new NotFoundError("Order not found");
@@ -2746,6 +2457,15 @@ export async function updateOrderStatusAdmin(orderId, orderStatus, note = "", ad
       from === "delivered" ? "A delivered order cannot be cancelled" : "Order is already cancelled",
     );
   }
+  // Accepting from a stale admin screen must not revive a cancelled order or move one backwards.
+  if (orderStatus === "confirmed" && from !== "created") {
+    throw new ValidationError(
+      String(from).startsWith("cancelled")
+        ? "Order is already cancelled"
+        : `Order cannot be accepted, its current status is '${from}'`,
+    );
+  }
+  if (hasPrepTime) order.prepTimeMinutes = prepTimeMinutes;
   order.orderStatus = orderStatus;
   // Do not write the status note into order.note: that field holds the customer's delivery
   // instructions. The status note is kept in statusHistory (pushStatusHistory below).
@@ -2838,12 +2558,9 @@ export async function updateOrderStatusAdmin(orderId, orderStatus, note = "", ad
   }
 
   // Notify all relevant parties
-  const notifyList = [
-    { ownerType: "USER", ownerId: order.userId },
-    { ownerType: "RESTAURANT", ownerId: order.restaurantId },
-  ];
+  const staffTargets = [{ ownerType: "RESTAURANT", ownerId: order.restaurantId }];
   if (order.dispatch?.deliveryPartnerId) {
-    notifyList.push({ ownerType: "DELIVERY_PARTNER", ownerId: order.dispatch.deliveryPartnerId });
+    staffTargets.push({ ownerType: "DELIVERY_PARTNER", ownerId: order.dispatch.deliveryPartnerId });
   }
 
   let title = `Order Status Updated 📋`;
@@ -2851,27 +2568,39 @@ export async function updateOrderStatusAdmin(orderId, orderStatus, note = "", ad
 
   if (orderStatus === "confirmed") {
     title = "Order Accepted! 🧑‍🍳";
-    body = "The order has been accepted and is starting to be prepared.";
+    body = hasPrepTime
+      ? `Your order has been accepted. Food will be ready in about ${prepTimeMinutes} minutes.`
+      : "The order has been accepted and is starting to be prepared.";
   } else if (orderStatus === "preparing") {
     title = "Food is being prepared! 🍳";
     body = "Your food is currently being prepared by the restaurant.";
   } else if (orderStatus === "ready_for_pickup") {
     title = "Food is ready! 🛍️";
     body = "Your order is ready and waiting to be picked up.";
+  } else if (orderStatus === "picked_up") {
+    title = "Order is on the way! 🛵";
+    body = `Your order #${order.order_id || order._id} is on the way.`;
+  } else if (orderStatus === "delivered") {
+    title = "Order Delivered! 🎉";
+    body = `Your order #${order.order_id || order._id} has been delivered. Enjoy your meal!`;
   } else if (String(orderStatus).includes("cancel")) {
     title = "Order Cancelled ❌";
     body = (note && String(note).trim()) ? note : `Unfortunately, your order has been cancelled by support.`;
   }
 
-  await notifyOwnersSafely(notifyList, {
+  const pushData = {
+    type: "order_status_update",
+    orderId: order._id.toString(),
+    orderMongoId: order._id.toString(),
+    orderStatus: String(orderStatus || ""),
+  };
+  // This push reaches the customer's phone even when the app is closed; a tap opens the order.
+  await notifyOwnersSafely([{ ownerType: "USER", ownerId: order.userId }], {
     title,
     body,
-    data: {
-      type: "order_status_update",
-      orderId: order._id.toString(),
-      orderStatus: String(orderStatus || ""),
-    }
+    data: { ...pushData, link: `/food/user/orders/${order._id.toString()}` },
   });
+  await notifyOwnersSafely(staffTargets, { title, body, data: pushData });
 
   // Real-time update
   try {
@@ -2950,40 +2679,18 @@ export async function processRefundAdmin(orderId, amount, adminId) {
     logger.warn(`Admin refund transaction sync failed: ${err?.message || err}`);
   }
 
+  await notifyOwnersSafely([{ ownerType: "USER", ownerId: order.userId }], {
+    title: "Refund processed",
+    body: `Your refund of Rs ${refundAmount} for order #${order.order_id || order._id} has been processed.`,
+    data: {
+      type: "refund_processed",
+      orderId: order._id.toString(),
+      orderMongoId: order._id.toString(),
+      link: `/food/user/orders/${order._id.toString()}`,
+    },
+  });
+
   return { success: true, order: normalizeOrderForClient(order) };
-}
-
-async function deductStock(items, moduleType) {
-  try {
-    const db = mongoose.connection.db;
-    let collectionName = '';
-    // Food is not stock-tracked, so only grocery and accessories are deducted.
-    if (moduleType === 'grocery') {
-      collectionName = 'grocery_products';
-    } else if (moduleType === 'accessories') {
-      collectionName = 'accessories_products';
-    }
-
-    if (!collectionName) return;
-
-    for (const item of items) {
-      const itemId = item.itemId || item.id || item._id;
-      const qty = Number(item.quantity) || 0;
-      if (itemId && qty > 0) {
-        await db.collection(collectionName).updateOne(
-          { _id: new mongoose.Types.ObjectId(String(itemId)) },
-          { $inc: { quantity: -qty } }
-        );
-      }
-    }
-    try {
-      const { invalidateCache } = await import('../../../../middleware/cache.js');
-      void invalidateCache('restaurant_menu:*');
-    } catch (_) { }
-    broadcastPublicUpdate(`${moduleType}:product:update`, { action: 'update', quantityReduced: true });
-  } catch (err) {
-    logger.error(`Failed to deduct inventory for module ${moduleType}: ${err.message}`);
-  }
 }
 
 export async function submitOrderRatings(orderId, userId, dto) {

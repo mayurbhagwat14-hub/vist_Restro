@@ -18,6 +18,24 @@ export const ORDER_STATUS = {
 }
 
 /**
+ * Customer-facing label for a backend order status.
+ * "created" = placed but not accepted yet, so it must never read as confirmed.
+ * The order status stays "picked_up" until delivery; only the delivery phase tells that the
+ * rider has arrived, so pass order.deliveryState?.currentPhase where it is known.
+ */
+export const getCustomerStatusLabel = (status, deliveryPhase) => {
+  const s = String(status || "created").toLowerCase()
+  if (s === "created" || s === "pending") return "Sent to restaurant"
+  if (s === "reached_drop" || (s === "picked_up" && deliveryPhase === "at_drop")) return "Arrived at your doorstep"
+  if (s === "picked_up") return "On the way"
+  const text = s.replace(/_/g, " ")
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** Customer can cancel until preparation starts. */
+export const canCustomerCancelOrder = (status) => ["created", "confirmed"].includes(status)
+
+/**
  * Get order status from backend (No longer uses localStorage)
  * @param {string|number} orderId - The order ID
  * @returns {string} - The order status, defaults to "Pending"

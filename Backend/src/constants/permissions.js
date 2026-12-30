@@ -17,8 +17,6 @@ export const ADMIN_PERMISSION_SECTIONS = [
     'banner_management',
     'pages_social_media',
     'service_management',
-    'grocery_management',
-    'accessories_management',
     'system_settings'
 ];
 

@@ -7,9 +7,9 @@ export function useModuleSettings() {
   const [modulesState, setModulesState] = useState(() => {
     try {
       const saved = localStorage.getItem(MODULE_SETTINGS_KEY);
-      return saved ? JSON.parse(saved) : { grocery: false, accessories: false, services: false };
+      return saved ? JSON.parse(saved) : { services: false };
     } catch {
-      return { grocery: false, accessories: false, services: false };
+      return { services: false };
     }
   });
 
@@ -20,13 +20,9 @@ export function useModuleSettings() {
       try {
         const res = await adminAPI.getPublicFeatureSettings();
         const rows = Array.isArray(res?.data?.data) ? res.data.data : [];
-        const grocery = rows.find(r => r.key === "module_grocery")?.isEnabled ?? false;
-        const accessories = rows.find(r => r.key === "module_accessories")?.isEnabled ?? false;
         const services = rows.find(r => r.key === "module_services")?.isEnabled ?? false;
 
         const next = {
-          grocery: Boolean(grocery),
-          accessories: Boolean(accessories),
           services: Boolean(services)
         };
 

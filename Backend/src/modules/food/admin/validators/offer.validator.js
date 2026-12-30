@@ -10,7 +10,7 @@ const createOfferSchema = z.object({
     restaurantScope: z.enum(['all', 'selected']).default('all'),
     restaurantId: z.string().optional(),
     restaurantIds: z.array(z.string()).optional(),
-    moduleType: z.enum(['food', 'grocery', 'accessories']).default('food').optional(),
+    moduleType: z.enum(['food']).default('food').optional(),
     itemIds: z.array(z.string()).optional(),
     endDate: z.string().optional().or(z.literal('')).or(z.undefined()),
     startDate: z.string().optional().or(z.literal('')).or(z.undefined()),

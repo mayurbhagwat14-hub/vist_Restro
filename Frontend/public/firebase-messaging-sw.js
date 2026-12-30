@@ -1,8 +1,7 @@
 /* eslint-disable no-undef */
-importScripts("https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js");
-importScripts("https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js");
-
-const sanitize = (value) => String(value || "").trim().replace(/^['"]|['"]$/g, "");
+// Shows push notifications while the app is closed or in the background.
+// It reads the push itself instead of using the Firebase SDK: the browser starts this file
+// without the page, so it must not depend on a config or script that only the page provides.
 const normalizeNotificationText = (value = "") => {
   const raw = String(value || "");
   if (!raw) return "";
@@ -108,26 +107,6 @@ function buildSanitizedNotificationPayload(payload = {}) {
   return { title, body };
 }
 
-function hasSdkNotificationPayload(payload = {}) {
-  return Boolean(
-    payload?.notification?.title ||
-      payload?.notification?.body ||
-      payload?.notification?.image,
-  );
-}
-
-function shouldUseManualSanitizedNotification(payload = {}, normalizedTitle = "", normalizedBody = "") {
-  const rawTitle = String(payload?.data?.title || payload?.notification?.title || "");
-  const rawBody = String(payload?.data?.body || payload?.notification?.body || "");
-
-  // Force manual rendering when raw values differ from normalized output.
-  // This catches mojibake/prefix garbage like "ðŸŽ‰" or "[Shop]".
-  if (rawTitle.trim() !== String(normalizedTitle || "").trim()) return true;
-  if (rawBody.trim() !== String(normalizedBody || "").trim()) return true;
-
-  return false;
-}
-
 function getTargetPathFromPayload(payload = {}) {
   const rawTarget =
     payload?.data?.targetUrl ||
@@ -199,118 +178,38 @@ async function notifyFocusedClients(payload) {
   }
 }
 
-let messaging = null;
-let firebaseSwInitialized = false;
+// Replace an older version of this file at once, on every device that still has it.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-function isValidFirebaseConfig(config = {}) {
-  return Boolean(config?.apiKey && config?.projectId && config?.appId && config?.messagingSenderId);
-}
+async function handlePush(payload) {
+  // The app is open in front of the user: the page shows its own toast.
+  if (await hasFocusedClientForTarget(payload)) {
+    await notifyFocusedClients(payload);
+    return;
+  }
 
-function initializeFirebaseInServiceWorker(config = {}) {
-  if (firebaseSwInitialized || !isValidFirebaseConfig(config)) return;
-  firebase.initializeApp(config);
-  messaging = firebase.messaging();
-  firebaseSwInitialized = true;
-  pushDebugLog(PUSH_DEBUG_PREFIX, "Firebase messaging service worker initialized");
-
-  messaging.onBackgroundMessage(async (payload) => {
-    pushDebugLog(PUSH_DEBUG_PREFIX, "Received Firebase background message", { payload });
-
-    const focusedClient = await hasFocusedClientForTarget(payload);
-
-    // Extract notification content from data.data first, then notification object
-    // This fixes content not showing issue when backend sends in different formats
-    const { title, body } = buildSanitizedNotificationPayload(payload);
-    const image =
-      payload?.data?.image ||
-      payload?.data?.imageUrl ||
-      payload?.notification?.image ||
-      undefined;
-    const notificationKey = getNotificationKey(payload);
-
-    // If app is in foreground (focused window exists): relay to page for in-app display
-    // If app is closed/background (no focused window): show system notification
-    if (focusedClient) {
-      pushDebugLog(PUSH_DEBUG_PREFIX, "App is in foreground - relaying to page", { title, body });
-      // Only relay, don't show system notification - page will handle display
-      await notifyFocusedClients(payload);
-    } else {
-      // FCM auto-displays notifications when payload contains the "notification" block.
-      // Avoid manual showNotification in that case to prevent duplicate system pushes.
-      const forceManualSanitized = shouldUseManualSanitizedNotification(payload, title, body);
-      if (hasSdkNotificationPayload(payload) && !forceManualSanitized) {
-        pushDebugLog(PUSH_DEBUG_PREFIX, "Skipping manual showNotification to avoid duplicate SDK notification", {
-          title,
-          body,
-          notificationKey,
-        });
-        return;
-      }
-
-      // App is in background or closed - show system notification
-      pushDebugLog(PUSH_DEBUG_PREFIX, "App is in background/closed - showing system notification", {
-        title,
-        body,
-        image,
-        notificationKey,
-      });
-
-      if (!title && !body) return;
-      self.registration.showNotification(title, {
-        body,
-        icon: "/favicon.ico",
-        image,
-        tag: notificationKey,
-        renotify: true,
-        silent: false,
-        requireInteraction: false,
-        vibrate: [200, 100, 200, 100, 300],
-        data: payload?.data || {},
-      });
-    }
+  const { title, body } = buildSanitizedNotificationPayload(payload);
+  await self.registration.showNotification(title, {
+    body,
+    icon: payload?.notification?.icon || "/vist-logo-bronze.png",
+    image: payload?.data?.image || payload?.data?.imageUrl || payload?.notification?.image || undefined,
+    tag: getNotificationKey(payload),
+    renotify: true,
+    silent: false,
+    vibrate: [200, 100, 200, 100, 300],
+    data: payload?.data || {},
   });
 }
 
-self.addEventListener("message", (event) => {
-  const data = event?.data || {};
-  if (data?.type !== "INIT_FIREBASE_CONFIG") return;
-  initializeFirebaseInServiceWorker(data?.config || {});
-});
-
 self.addEventListener("push", (event) => {
-  if (!event.data) return;
-
+  let payload = {};
   try {
-    const payload = event.data.json();
-    pushDebugLog(PUSH_DEBUG_PREFIX, "Received raw push event", { payload });
-    const { title, body } = buildSanitizedNotificationPayload(payload);
-    const isDirtyRawPayload = shouldUseManualSanitizedNotification(payload, title, body);
-
-    // Some notification-only messages may be auto-rendered by SDK with raw text.
-    // For dirty raw payloads, short-circuit and render sanitized notification ourselves.
-    if (isDirtyRawPayload && (title || body)) {
-      event.stopImmediatePropagation();
-      event.waitUntil(
-        self.registration.showNotification(title || "New update", {
-          body: body || "",
-          icon: "/favicon.ico",
-          tag: getNotificationKey(payload),
-          renotify: true,
-          silent: false,
-          requireInteraction: false,
-          vibrate: [200, 100, 200, 100, 300],
-          data: payload?.data || {},
-        }),
-      );
-      return;
-    }
-
-    // No client relay here. onBackgroundMessage handles delivery, and relaying in both
-    // places can produce duplicate notifications in web clients.
-    event.waitUntil(Promise.resolve());
+    payload = event.data?.json() || {};
   } catch {
-    // Ignore malformed payloads.
+    // A push must always end in a notification, so fall through to the generic text.
   }
+  event.waitUntil(handlePush(payload));
 });
 
 self.addEventListener("notificationclick", (event) => {
@@ -325,21 +224,21 @@ self.addEventListener("notificationclick", (event) => {
     "/";
   const targetUrl = String(rawLink || "/").startsWith("/") ? String(rawLink || "/") : "/";
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
-      const client = windowClients.find((c) => c.url.includes(self.location.origin));
-      if (client) {
-        client.focus();
-        return client.navigate(targetUrl);
+    (async () => {
+      const windowClients = await clients.matchAll({ type: "window", includeUncontrolled: true });
+      // Never take over an open admin tab with a customer link.
+      const isAdminPath = (path) => path.startsWith("/admin");
+      const client = windowClients.find(
+        (item) => isAdminPath(new URL(item.url).pathname) === isAdminPath(targetUrl),
+      );
+      if (!client) return clients.openWindow(targetUrl);
+      try {
+        await client.focus();
+        return await client.navigate(targetUrl);
+      } catch {
+        return clients.openWindow(targetUrl);
       }
-      return clients.openWindow(targetUrl);
-    }),
+    })(),
   );
 });
 
-
-// Eagerly initialize Firebase in background worker so push notifications work even if tab is closed
-try {
-  initializeFirebaseInServiceWorker(DEFAULT_FIREBASE_CONFIG);
-} catch (err) {
-  // Already initialized or compat error
-}

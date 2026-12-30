@@ -16,14 +16,6 @@ const OrdersPage = lazy(() => import("@food/pages/admin/orders/OrdersPage"));
 const GlobalOrdersPage = lazy(() => import("@food/pages/admin/orders/GlobalOrdersPage"));
 const OrderDetectDelivery = () => <AdminServicePlaceholder title="Order Detect Delivery" />;
 const Category = lazy(() => import("@food/pages/admin/categories/Category"));
-const GroceryCategory = lazy(() => import("@food/pages/admin/grocery/GroceryCategory"));
-const GroceryProductsList = lazy(() => import("@food/pages/admin/grocery/GroceryProductsList"));
-const GroceryOrdersPage = lazy(() => import("@food/pages/admin/grocery/GroceryOrdersPage"));
-
-const AccessoriesCategory = lazy(() => import("@food/pages/admin/accessories/AccessoriesCategory"));
-const AccessoriesProductsList = lazy(() => import("@food/pages/admin/accessories/AccessoriesProductsList"));
-const AccessoriesOrdersPage = lazy(() => import("@food/pages/admin/accessories/AccessoriesOrdersPage"));
-
 const FeeSettings = lazy(() => import("@food/pages/admin/fee-settings/FeeSettings"));
 const ReferralSettings = lazy(() => import("@food/pages/admin/referral-settings/ReferralSettings"));
 // Food Management
@@ -270,15 +262,6 @@ export default function AdminRouter() {
             */}
 
             {/* FOOD & CATEGORY MANAGEMENT */}
-            <Route path="grocery-categories" element={<GroceryCategory />} />
-            <Route path="grocery-products" element={<GroceryProductsList />} />
-
-            {/* Accessories Routes */}
-            <Route path="accessories-categories" element={<AccessoriesCategory />} />
-            <Route path="accessories-products" element={<AccessoriesProductsList />} />
-            <Route path="accessories-orders" element={<Navigate to="accessories-orders/all" replace />} />
-            <Route path="accessories-orders/:status" element={<AccessoriesOrdersPage />} />
-
             {/* Services Routes */}
             <Route path="categories" element={<Category />} />
             <Route path="fee-settings" element={<FeeSettings />} />
@@ -286,17 +269,6 @@ export default function AdminRouter() {
             <Route path="foods" element={<FoodsList />} />
             <Route path="food/list" element={<FoodsList />} />
             <Route path="complete-your-meal" element={<CompleteYourMeal />} />
-
-            {/* GROCERY MANAGEMENT */}
-            <Route path="grocery-product-approval" element={<AdminServicePlaceholder title="Product Approval" />} />
-            <Route path="grocery-orders" element={<Navigate to="grocery-orders/all" replace />} />
-            <Route path="grocery-orders/all" element={<GroceryOrdersPage statusKey="all" />} />
-            <Route path="grocery-orders/pending" element={<GroceryOrdersPage statusKey="pending" />} />
-            <Route path="grocery-orders/accepted" element={<GroceryOrdersPage statusKey="accepted" />} />
-            <Route path="grocery-orders/processing" element={<GroceryOrdersPage statusKey="processing" />} />
-            <Route path="grocery-orders/delivered" element={<GroceryOrdersPage statusKey="delivered" />} />
-            <Route path="grocery-orders/canceled" element={<GroceryOrdersPage statusKey="canceled" />} />
-            <Route path="grocery-categories" element={<GroceryCategory />} />
 
             {/* SERVICE MANAGEMENT */}
             <Route path="services" element={<ServicesList />} />

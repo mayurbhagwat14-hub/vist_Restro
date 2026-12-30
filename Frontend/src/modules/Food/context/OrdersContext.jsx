@@ -29,10 +29,10 @@ export function OrdersProvider({ children }) {
     const newOrder = {
       id: `ORD-${Date.now()}`,
       ...orderData,
-      status: "confirmed",
+      status: "created",
       createdAt: new Date().toISOString(),
       tracking: {
-        confirmed: { status: true, timestamp: new Date().toISOString() },
+        confirmed: { status: false, timestamp: null },
         preparing: { status: false, timestamp: null },
         outForDelivery: { status: false, timestamp: null },
         delivered: { status: false, timestamp: null }

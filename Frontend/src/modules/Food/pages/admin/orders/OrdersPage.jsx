@@ -48,191 +48,10 @@ export default function OrdersPage({ statusKey = "all" }) {
   const [assignPartnerModalOpen, setAssignPartnerModalOpen] = useState(false)
   const [selectedOrderForAssign, setSelectedOrderForAssign] = useState(null)
   const showLoadingSkeleton = useDelayedLoading(isLoading, { delay: 120, minDuration: 360 })
-  const seenOrderIdsRef = useRef(new Set())
-  const isFirstLoadRef = useRef(true)
-  const fallbackAudioRef = useRef(null)
-  const notificationAudioRef = useRef(null)
-  const audioContextRef = useRef(null)
-  const audioUnlockedRef = useRef(false)
   const socketRef = useRef(null)
-  const recentRealtimeOrderRef = useRef(new Map())
-  const activeOrderAlertRef = useRef(null)
-  const alertLoopTimerRef = useRef(null)
-  const alertLoopStartedAtRef = useRef(0)
-  const ALERT_LOOP_INTERVAL_MS = 4500
-  const ALERT_LOOP_MAX_MS = 120000
-  const sanitizeNotificationText = useCallback((value) => {
-    const raw = String(value || "")
-    if (!raw) return ""
-    const repaired = (() => {
-      if (!/[ðÃÂâ]/.test(raw)) return raw
-      try {
-        const bytes = Uint8Array.from(raw, (char) => char.charCodeAt(0) & 0xff)
-        return new TextDecoder("utf-8", { fatal: false }).decode(bytes) || raw
-      } catch {
-        return raw
-      }
-    })()
-    return repaired
-      .replace(/^\s*(?:[\uD800-\uDBFF][\uDC00-\uDFFF]\s*)*\[(user|shop|restaurant|delivery|admin)\]\s*/i, "")
-      .replace(/[ÂÃâð][^\s]{0,3}/g, " ")
-      .replace(/[^\x20-\x7E\n\r\t]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-  }, [])
-
-  const resolveAudioSource = useCallback((source, cacheKey = "admin-alert") => {
-    if (!source) return source
-    if (!import.meta.env.DEV) return source
-    const separator = source.includes("?") ? "&" : "?"
-    return `${source}${separator}devcache=${cacheKey}`
-  }, [])
-
-  const playDefaultRing = useCallback((orderId) => {
-    adminAlertSound.playAlert({
-      id: orderId || activeOrderAlertRef.current?.orderId || "admin-order",
-      loop: true,
-      maxDurationMs: ALERT_LOOP_MAX_MS,
-    })
-  }, [])
-
-  const stopAlertLoop = useCallback(() => {
-    adminAlertSound.stopAlert()
-    if (alertLoopTimerRef.current) {
-      clearInterval(alertLoopTimerRef.current)
-      alertLoopTimerRef.current = null
-    }
-    alertLoopStartedAtRef.current = 0
-  }, [])
-
-  const startAlertLoop = useCallback(() => {
-    playDefaultRing()
-  }, [playDefaultRing])
-
-  const showBrowserNotification = useCallback(async (title, body, tag) => {
-    if (typeof window === "undefined" || typeof Notification === "undefined") return
-    if (Notification.permission !== "granted") return
-
-    try {
-      const cleanTitle = sanitizeNotificationText(title) || "New update"
-      const cleanBody = sanitizeNotificationText(body)
-      const options = {
-        body: cleanBody,
-        tag: tag || undefined,
-        renotify: true,
-        requireInteraction: true,
-        silent: false,
-        vibrate: [200, 100, 200, 100, 300],
-        icon: "/favicon.ico",
-        data: { targetUrl: "/admin/orders/all" },
-      }
-
-      if ("serviceWorker" in navigator) {
-        const registration = await navigator.serviceWorker.getRegistration()
-        if (registration) {
-          await registration.showNotification(cleanTitle, options)
-          return
-        }
-      }
-
-      const notification = new Notification(cleanTitle, options)
-      notification.onclick = () => {
-        window.focus()
-        notification.close()
-      }
-    } catch (_) {}
-  }, [sanitizeNotificationText])
-
-  // Unlock audio on first user gesture so rings can play reliably later
-  useEffect(() => {
-    const unlockAudio = async () => {
-      if (audioUnlockedRef.current) return
-
-      try {
-        if (!fallbackAudioRef.current) {
-          fallbackAudioRef.current = new Audio(alertSound)
-          fallbackAudioRef.current.preload = "auto"
-          fallbackAudioRef.current.volume = 1
-        }
-
-        // Prime media element playback permission
-        fallbackAudioRef.current.muted = true
-        await fallbackAudioRef.current.play()
-        fallbackAudioRef.current.pause()
-        fallbackAudioRef.current.currentTime = 0
-        fallbackAudioRef.current.muted = false
-
-        if (!notificationAudioRef.current) {
-          const selectedSound = localStorage.getItem("delivery_alert_sound") || "zomato_tone"
-          const soundFile = selectedSound === "original"
-            ? resolveAudioSource(originalSound, "admin-original")
-            : resolveAudioSource(alertSound, "admin-alert")
-          notificationAudioRef.current = new Audio(soundFile)
-          notificationAudioRef.current.preload = "auto"
-          notificationAudioRef.current.volume = 1
-        }
-        notificationAudioRef.current.muted = true
-        await notificationAudioRef.current.play()
-        notificationAudioRef.current.pause()
-        notificationAudioRef.current.currentTime = 0
-        notificationAudioRef.current.muted = false
-
-        // Prime WebAudio permission
-        const AudioCtx = window.AudioContext || window.webkitAudioContext
-        if (AudioCtx && !audioContextRef.current) {
-          audioContextRef.current = new AudioCtx()
-        }
-        if (audioContextRef.current?.state === "suspended") {
-          await audioContextRef.current.resume()
-        }
-        if (audioContextRef.current?.state === "running") {
-          await audioContextRef.current.suspend()
-        }
-
-        audioUnlockedRef.current = true
-      } catch {
-        // Ignore unlock errors; we'll retry on next gesture implicitly
-      }
-    }
-
-    window.addEventListener("pointerdown", unlockAudio, { passive: true })
-    window.addEventListener("keydown", unlockAudio)
-    window.addEventListener("touchstart", unlockAudio, { passive: true })
-    document.addEventListener("click", unlockAudio, { passive: true })
-    document.addEventListener("touchstart", unlockAudio, { passive: true })
-
-    return () => {
-      window.removeEventListener("pointerdown", unlockAudio)
-      window.removeEventListener("keydown", unlockAudio)
-      window.removeEventListener("touchstart", unlockAudio)
-      document.removeEventListener("click", unlockAudio)
-      document.removeEventListener("touchstart", unlockAudio)
-    }
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      stopAlertLoop()
-      if (audioContextRef.current && audioContextRef.current.state !== "closed") {
-        audioContextRef.current.close().catch(() => {})
-      }
-      if (notificationAudioRef.current) {
-        notificationAudioRef.current.pause()
-        notificationAudioRef.current = null
-      }
-    }
-  }, [stopAlertLoop])
-
-  useEffect(() => {
-    if (statusKey !== "all") return
-    if (typeof window === "undefined" || typeof Notification === "undefined") return
-    if (Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {})
-    }
-  }, [statusKey])
 
   const fetchOrders = useCallback(async (options = {}) => {
-    const { silent = false, withRingCheck = false } = options
+    const { silent = false } = options
 
     try {
       if (!silent) setIsLoading(true)
@@ -259,33 +78,6 @@ export default function OrdersPage({ statusKey = "all" }) {
       const nextOrders = Array.isArray(rawOrders) ? rawOrders : []
 
       if (response.data?.success) {
-        const nextOrderIds = new Set(
-          nextOrders
-            .map((order) => order.id || order._id || order.orderId)
-            .filter(Boolean),
-        )
-
-        if (withRingCheck && !isFirstLoadRef.current && statusKey === "all") {
-          const hasNewOrder = [...nextOrderIds].some(
-            (id) => !seenOrderIdsRef.current.has(id),
-          )
-          if (hasNewOrder) {
-            activeOrderAlertRef.current = { orderId: "polling-new-order" }
-            playDefaultRing()
-            startAlertLoop()
-            if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-              showBrowserNotification(
-                "New order received",
-                "A new order arrived",
-                `admin-order-poll-${Date.now()}`,
-              )
-            }
-            toast.info("New order received")
-          }
-        }
-
-        seenOrderIdsRef.current = nextOrderIds
-        isFirstLoadRef.current = false
         setOrders(nextOrders)
       } else {
         debugError("Failed to fetch orders:", response.data)
@@ -301,7 +93,7 @@ export default function OrdersPage({ statusKey = "all" }) {
     } finally {
       if (!silent) setIsLoading(false)
     }
-  }, [statusKey, playDefaultRing, showBrowserNotification, startAlertLoop])
+  }, [statusKey])
 
   const normalizedOrders = useMemo(() => {
     const safeOrders = Array.isArray(orders) ? orders : []
@@ -479,16 +271,14 @@ export default function OrdersPage({ statusKey = "all" }) {
   } = useOrdersManagement(normalizedOrders, statusKey, config.title, "food")
 
   useEffect(() => {
-    isFirstLoadRef.current = true
-    seenOrderIdsRef.current = new Set()
-    fetchOrders({ silent: false, withRingCheck: false })
+    fetchOrders({ silent: false })
   }, [fetchOrders])
 
   useEffect(() => {
     if (statusKey !== "all") return undefined
 
     const pollId = setInterval(() => {
-      fetchOrders({ silent: true, withRingCheck: true })
+      fetchOrders({ silent: true })
     }, 5000)
 
     return () => clearInterval(pollId)
@@ -516,82 +306,22 @@ export default function OrdersPage({ statusKey = "all" }) {
     })
     socketRef.current = socket
 
-    const handleIncomingRealtimeOrder = (payload = {}) => {
-      const orderId = payload?.orderId || payload?.orderMongoId || ""
-      if (!orderId) {
-        activeOrderAlertRef.current = payload || { orderId: "socket-new-order" }
-        playDefaultRing()
-        startAlertLoop()
-        toast.info("New order received")
-        showBrowserNotification(
-          "New order received",
-          "A new order arrived",
-          `admin-order-socket-${Date.now()}`,
-        )
-        fetchOrders({ silent: true, withRingCheck: false })
-        window.dispatchEvent(new Event("adminNotificationsUpdated"))
-        return
-      }
-
-      const now = Date.now()
-      const lastHandledAt = recentRealtimeOrderRef.current.get(orderId) || 0
-      if (now - lastHandledAt < 8000) return
-      recentRealtimeOrderRef.current.set(orderId, now)
-
-      const title = "New order received"
-      const body = payload?.restaurantName
-        ? `${payload.restaurantName} • ${orderId}`
-        : `Order ${orderId}`
-
-      activeOrderAlertRef.current = payload || { orderId }
-      playDefaultRing()
-      startAlertLoop()
-      toast.info(title, { id: `admin-order-${orderId}`, description: body })
-      showBrowserNotification(title, body, `admin-order-${orderId}`)
-      fetchOrders({ silent: true, withRingCheck: false })
-      window.dispatchEvent(new Event("adminNotificationsUpdated"))
-    }
-
-    const handleIncomingRealtimeOrderUpdate = (payload = {}) => {
-      fetchOrders({ silent: true, withRingCheck: false })
-      window.dispatchEvent(new Event("adminNotificationsUpdated"))
-    }
+    // The new-order popup and its sound come from AdminNotificationManager; here only refresh.
+    const refreshOrders = () => fetchOrders({ silent: true })
 
     socket.on("connect", () => {
       socket.emit("join-admin-orders")
     })
-    socket.on("admin_new_order", handleIncomingRealtimeOrder)
-    socket.on("admin_order_update", handleIncomingRealtimeOrderUpdate)
-    socket.on("play_notification_sound", handleIncomingRealtimeOrder)
+    socket.on("admin_new_order", refreshOrders)
+    socket.on("admin_order_update", refreshOrders)
 
     return () => {
-      socket.off("admin_new_order", handleIncomingRealtimeOrder)
-      socket.off("admin_order_update", handleIncomingRealtimeOrderUpdate)
-      socket.off("play_notification_sound", handleIncomingRealtimeOrder)
+      socket.off("admin_new_order", refreshOrders)
+      socket.off("admin_order_update", refreshOrders)
       socket.disconnect()
       socketRef.current = null
     }
-  }, [statusKey, fetchOrders, playDefaultRing, showBrowserNotification, startAlertLoop])
-
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (typeof document === "undefined") return
-      if (document.visibilityState !== "hidden") return
-      if (!activeOrderAlertRef.current) return
-
-      playDefaultRing()
-      showBrowserNotification(
-        "New order received",
-        "A new order arrived",
-        `admin-order-hidden-${Date.now()}`,
-      )
-    }
-
-    document.addEventListener("visibilitychange", onVisibilityChange)
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibilityChange)
-    }
-  }, [playDefaultRing, showBrowserNotification])
+  }, [statusKey, fetchOrders])
 
   const [searchParams] = useSearchParams()
   const orderIdFromUrl = searchParams.get("orderId")
@@ -624,7 +354,7 @@ export default function OrdersPage({ statusKey = "all" }) {
       const response = await adminAPI.acceptOrder(orderIdToUse)
       if (response.data?.success) {
         toast.success(response.data?.message || `Order ${order.orderId} accepted`)
-        await fetchOrders({ silent: true, withRingCheck: false })
+        await fetchOrders({ silent: true })
       } else {
         toast.error(response.data?.message || "Failed to accept order")
       }
@@ -649,7 +379,7 @@ export default function OrdersPage({ statusKey = "all" }) {
       const response = await adminAPI.updateOrderStatus(orderIdToUse, { orderStatus: status })
       if (response.data?.success || response.status === 200) {
         toast.success(`Order status updated`)
-        await fetchOrders({ silent: true, withRingCheck: false })
+        await fetchOrders({ silent: true })
       } else {
         toast.error(response.data?.message || "Failed to update order status")
       }
@@ -680,7 +410,7 @@ export default function OrdersPage({ statusKey = "all" }) {
       const response = await adminAPI.rejectOrder(orderIdToUse, reason)
       if (response.data?.success) {
         toast.success(response.data?.message || `Order ${order.orderId} rejected`)
-        await fetchOrders({ silent: true, withRingCheck: false })
+        await fetchOrders({ silent: true })
       } else {
         toast.error(response.data?.message || "Failed to reject order")
       }
@@ -717,7 +447,7 @@ export default function OrdersPage({ statusKey = "all" }) {
         if (response.data?.data?.order?.payment?.refund?.status === "failed") {
           toast.warning("Automatic refund failed. Please process the refund manually.", { duration: 10000 })
         }
-        await fetchOrders({ silent: true, withRingCheck: false })
+        await fetchOrders({ silent: true })
       } else {
         toast.error(response.data?.message || "Failed to cancel order")
       }
@@ -748,13 +478,13 @@ export default function OrdersPage({ statusKey = "all" }) {
         response?.data?.message ||
           "Delivery partner deassigned and order dispatch restarted",
       )
-      await fetchOrders({ silent: true, withRingCheck: false })
+      await fetchOrders({ silent: true })
     } catch (error) {
       debugError("Error reassigning order:", error)
       toast.error(
         error?.response?.data?.message || "Failed to deassign and resend order",
       )
-      await fetchOrders({ silent: true, withRingCheck: false })
+      await fetchOrders({ silent: true })
     } finally {
       setProcessingActionOrderId(null)
     }
@@ -774,13 +504,13 @@ export default function OrdersPage({ statusKey = "all" }) {
         response?.data?.message ||
           "Notification resent to delivery partners successfully",
       )
-      await fetchOrders({ silent: true, withRingCheck: false })
+      await fetchOrders({ silent: true })
     } catch (error) {
       debugError("Error resending notification:", error)
       toast.error(
         error?.response?.data?.message || "Failed to resend notification",
       )
-      await fetchOrders({ silent: true, withRingCheck: false })
+      await fetchOrders({ silent: true })
     } finally {
       setProcessingActionOrderId(null)
     }
@@ -804,7 +534,7 @@ export default function OrdersPage({ statusKey = "all" }) {
       const response = await adminAPI.deleteOrder(orderIdToUse)
       if (response.data?.success) {
         toast.success(response.data?.message || `Order ${order.orderId} deleted`)
-        await fetchOrders({ silent: true, withRingCheck: false })
+        await fetchOrders({ silent: true })
       } else {
         toast.error(response.data?.message || "Failed to delete order")
       }
@@ -888,7 +618,7 @@ export default function OrdersPage({ statusKey = "all" }) {
           )
         )
         // Refresh the orders list to get updated data
-        await fetchOrders({ silent: true, withRingCheck: false })
+        await fetchOrders({ silent: true })
       } else {
         toast.error(response.data?.message || "Failed to process refund")
       }
@@ -962,7 +692,7 @@ export default function OrdersPage({ statusKey = "all" }) {
   }, [])
 
   const handleOrderAssigned = useCallback(() => {
-    fetchOrders({ silent: true, withRingCheck: false })
+    fetchOrders({ silent: true })
   }, [fetchOrders])
 
   // Refresh when a rider is assigned, accepts or rejects.

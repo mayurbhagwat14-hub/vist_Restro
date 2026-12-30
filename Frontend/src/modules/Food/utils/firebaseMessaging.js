@@ -630,33 +630,6 @@ async function getFirebasePublicEnv() {
   return publicEnvPromise;
 }
 
-function passFirebaseConfigToServiceWorker(registration, config) {
-  if (!registration || !config) return;
-  const payload = {
-    type: "INIT_FIREBASE_CONFIG",
-    config: {
-      apiKey: sanitize(config.apiKey),
-      authDomain: sanitize(config.authDomain),
-      projectId: sanitize(config.projectId),
-      appId: sanitize(config.appId),
-      messagingSenderId: sanitize(config.messagingSenderId),
-      storageBucket: sanitize(config.storageBucket),
-      measurementId: sanitize(config.measurementId),
-    },
-  };
-
-  const postConfig = (worker) => {
-    if (!worker || typeof worker.postMessage !== "function") return false;
-    worker.postMessage(payload);
-    return true;
-  };
-
-  if (!postConfig(registration.active)) {
-    postConfig(registration.waiting);
-    postConfig(registration.installing);
-  }
-}
-
 function getMessagingFirebaseApp(config) {
   const appConfig = {
     apiKey: config.apiKey,
@@ -705,6 +678,16 @@ async function saveTokenByModule(moduleName, token, platform = "web") {
   }
 }
 
+// The server can drop a token (logout, expiry), so it is sent again once per page load and login.
+const syncedTokens = new Set();
+async function syncTokenWithBackend(moduleName, token, platform = "web") {
+  const key = [moduleName, token, localStorage.getItem(`${moduleName}_accessToken`)].join("|");
+  if (syncedTokens.has(key)) return;
+  await saveTokenByModule(moduleName, token, platform);
+  syncedTokens.add(key);
+  setSavedToken(moduleName, token);
+}
+
 async function registerNativeWebViewFcmToken(moduleName) {
   if (!isFlutterWebView()) return;
 
@@ -715,11 +698,7 @@ async function registerNativeWebViewFcmToken(moduleName) {
       const normalizedToken = String(token || "").trim();
       if (normalizedToken.length < 20) continue;
 
-      const lastSavedToken = getSavedToken(moduleName);
-      if (lastSavedToken !== normalizedToken) {
-        await saveTokenByModule(moduleName, normalizedToken, "mobile");
-        setSavedToken(moduleName, normalizedToken);
-      }
+      await syncTokenWithBackend(moduleName, normalizedToken, "mobile");
 
       pushDebugLog(PUSH_DEBUG_PREFIX, "Registered native WebView FCM token", {
         moduleName,
@@ -951,13 +930,28 @@ async function attachForegroundListener(firebaseAppInstance) {
   foregroundListenerAttached = true;
 }
 
+let nativeBridgeListenerAttached = false;
+/** The app's bridge can load after the page; register again as soon as it is there. */
+function registerWhenNativeBridgeIsReady() {
+  if (nativeBridgeListenerAttached) return;
+  nativeBridgeListenerAttached = true;
+  window.addEventListener("flutterInAppWebViewPlatformReady", () => registerWebPushForCurrentModule());
+}
+
 export async function registerWebPushForCurrentModule(pathname = window.location.pathname) {
   const moduleName = normalizeModuleFromPath(pathname);
   if (moduleName === "admin") return;
   initPushNotificationClient();
+  registerWhenNativeBridgeIsReady();
 
   const accessToken = localStorage.getItem(`${moduleName}_accessToken`);
   if (!accessToken) return;
+
+  // Inside the mobile app the phone's own token is the one that works when the app is closed.
+  if (isFlutterWebView()) {
+    await registerNativeWebViewFcmToken(moduleName);
+    return null;
+  }
 
   const supportsBrowserPush = isSupportedBrowser() && isSecureContextForPush();
 
@@ -1006,7 +1000,6 @@ export async function registerWebPushForCurrentModule(pathname = window.location
         scope: registration.scope,
         moduleName,
       });
-      passFirebaseConfigToServiceWorker(registration, firebasePublicEnv);
       const messaging = getMessaging(app);
 
       const token = await getToken(messaging, {
@@ -1020,20 +1013,9 @@ export async function registerWebPushForCurrentModule(pathname = window.location
         tokenPreview: `${token.slice(0, 12)}...`,
       });
 
-      const lastSavedToken = getSavedToken(moduleName);
-      if (lastSavedToken === token) {
-        pushDebugLog(PUSH_DEBUG_PREFIX, "Skipping backend sync for unchanged token", {
-          moduleName,
-        });
-        lastWebRegistrationAtByModule.set(moduleName, Date.now());
-        await attachForegroundListener(app);
-        return;
-      }
-
       try {
         pushDebugLog(PUSH_DEBUG_PREFIX, "Synchronizing FCM token with backend database", { moduleName, tokenPreview: `${token?.slice(0, 10)}...` });
-        await saveTokenByModule(moduleName, token);
-        setSavedToken(moduleName, token);
+        await syncTokenWithBackend(moduleName, token);
         lastWebRegistrationAtByModule.set(moduleName, Date.now());
         pushDebugLog(PUSH_DEBUG_PREFIX, "FCM token synchronized with backend successfully");
       } catch (e) {
@@ -1059,9 +1041,6 @@ export async function registerWebPushForCurrentModule(pathname = window.location
     return registrationInFlight;
   }
 
-  // Flutter WebView fallback: register native token when browser web push isn't available.
-  // This keeps restaurant/delivery FCM alerts working even when Web Push APIs are limited.
-  await registerNativeWebViewFcmToken(moduleName);
   return null;
 }
 
@@ -1109,7 +1088,6 @@ export async function resolveDeviceFcmToken({ moduleName = "delivery", requestPe
     if (!(await isSupported().catch(() => false))) return { fcmToken: null, platform: "web" };
 
     const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
-    passFirebaseConfigToServiceWorker(registration, firebasePublicEnv);
     const token = await getToken(getMessaging(app), {
       vapidKey: firebasePublicEnv.vapidKey,
       serviceWorkerRegistration: registration,

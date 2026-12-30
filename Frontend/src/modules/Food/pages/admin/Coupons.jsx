@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import { Check, ChevronDown, Search, X, Eye } from "lucide-react"
-import { adminAPI, groceryAdminAPI, accessoriesAdminAPI } from "@food/api"
+import { adminAPI } from "@food/api"
 import { usePublicSocket } from "@food/hooks/usePublicSocket"
 import { toast } from "sonner"
 const debugLog = (...args) => {}
@@ -199,132 +199,10 @@ function RestaurantMultiSelect({ restaurants, value, onChange, error }) {
   )
 }
 
-function ProductMultiSelect({ products, value, onChange, error, placeholder = "Choose items" }) {
-  const [isOpen, setIsOpen] = useState(false)
-  const [query, setQuery] = useState("")
-  const rootRef = useRef(null)
-  const selectedIds = Array.isArray(value) ? value : []
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
-  const selectedProducts = useMemo(
-    () => products.filter((product) => selectedSet.has(String(product._id || product.id))),
-    [products, selectedSet],
-  )
-  const filteredProducts = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase()
-    if (!normalizedQuery) return products
-    return products.filter((product) =>
-      String(product.name || "").toLowerCase().includes(normalizedQuery),
-    )
-  }, [query, products])
-
-  useEffect(() => {
-    const handleOutsideClick = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target)) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener("mousedown", handleOutsideClick)
-    return () => document.removeEventListener("mousedown", handleOutsideClick)
-  }, [])
-
-  const toggleProduct = (productId) => {
-    const id = String(productId)
-    onChange(selectedSet.has(id)
-      ? selectedIds.filter((selectedId) => selectedId !== id)
-      : [...selectedIds, id])
-  }
-
-  return (
-    <div ref={rootRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setIsOpen((open) => !open)}
-        aria-expanded={isOpen}
-        className={`flex min-h-11 w-full items-center justify-between rounded-xl border bg-white px-3.5 py-2.5 text-left text-sm shadow-sm outline-none transition ${
-          error ? "border-red-500" : "border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-        }`}
-      >
-        <span className={selectedIds.length ? "font-medium text-slate-700" : "text-slate-400"}>
-          {selectedIds.length
-            ? `${selectedIds.length} item${selectedIds.length === 1 ? "" : "s"} selected`
-            : placeholder}
-        </span>
-        <ChevronDown className={`h-4 w-4 text-slate-400 transition ${isOpen ? "rotate-180" : ""}`} />
-      </button>
-
-      {isOpen && (
-        <div className="absolute z-30 mt-2 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-          <div className="border-b border-slate-100 p-2.5">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search items..."
-                className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                autoFocus
-              />
-            </div>
-          </div>
-          <div className="max-h-64 overflow-y-auto p-1.5">
-            {filteredProducts.length > 0 ? filteredProducts.map((product) => {
-              const id = String(product._id || product.id)
-              const selected = selectedSet.has(id)
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => toggleProduct(id)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
-                    selected ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                    selected ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 bg-white"
-                  }`}>
-                    {selected && <Check className="h-3.5 w-3.5" />}
-                  </span>
-                  <span className="truncate font-medium">{product.name || "Unnamed item"}</span>
-                </button>
-              )
-            }) : (
-              <p className="px-3 py-6 text-center text-sm text-slate-500">No items found</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {selectedProducts.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {selectedProducts.map((product) => {
-            const id = String(product._id || product.id)
-            return (
-              <span key={id} className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                {product.name}
-                <button
-                  type="button"
-                  onClick={() => toggleProduct(id)}
-                  aria-label={`Remove ${product.name}`}
-                  className="rounded-full p-0.5 hover:bg-blue-100"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
 export default function Coupons() {
   const [searchQuery, setSearchQuery] = useState("")
   const [offers, setOffers] = useState([])
   const [restaurants, setRestaurants] = useState([])
-  const [groceryProducts, setGroceryProducts] = useState([])
-  const [accessoriesProducts, setAccessoriesProducts] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [isAddOpen, setIsAddOpen] = useState(false)
@@ -407,30 +285,6 @@ export default function Coupons() {
     }
 
     fetchRestaurants()
-  }, [])
-
-  useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const groceryRes = await groceryAdminAPI.getProducts({ page: 1, limit: 1000 })
-        if (groceryRes?.data?.success) {
-          const list = groceryRes?.data?.data?.products || groceryRes?.data?.products || []
-          setGroceryProducts(list)
-        }
-      } catch (err) {
-        debugError("Error fetching grocery products:", err)
-      }
-      try {
-        const accessoriesRes = await accessoriesAdminAPI.getProducts({ page: 1, limit: 1000 })
-        if (accessoriesRes?.data?.success) {
-          const list = accessoriesRes?.data?.data?.products || accessoriesRes?.data?.products || []
-          setAccessoriesProducts(list)
-        }
-      } catch (err) {
-        debugError("Error fetching accessories products:", err)
-      }
-    }
-    fetchProducts()
   }, [])
 
   const todayYMD = () => {
@@ -782,20 +636,6 @@ export default function Coupons() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Select Module</label>
-                  <StyledSelect
-                    value={formData.moduleType || "food"}
-                    onChange={(value) => handleFormChange("moduleType", value)}
-                    ariaLabel="Select module"
-                    options={[
-                      { value: "food", label: "Food (Restaurant-wise)" },
-                      { value: "grocery", label: "Grocery (Item-wise)" },
-                      { value: "accessories", label: "Accessories (Item-wise)" },
-                    ]}
-                  />
-                </div>
-
                 {(formData.moduleType === "food" || !formData.moduleType) && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">Coupon Scope</label>
@@ -949,34 +789,6 @@ export default function Coupons() {
                     {errors.restaurantIds && <p className="mt-1 text-xs text-red-600">{errors.restaurantIds}</p>}
                   </div>
                 )}
-
-                {formData.moduleType === "grocery" && (
-                  <div className="md:col-span-2 lg:col-span-3">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Select Grocery Items</label>
-                    <ProductMultiSelect
-                      products={groceryProducts}
-                      value={formData.itemIds}
-                      onChange={(itemIds) => handleFormChange("itemIds", itemIds)}
-                      error={errors.itemIds}
-                      placeholder="Choose grocery items"
-                    />
-                    {errors.itemIds && <p className="mt-1 text-xs text-red-600">{errors.itemIds}</p>}
-                  </div>
-                )}
-
-                {formData.moduleType === "accessories" && (
-                  <div className="md:col-span-2 lg:col-span-3">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Select Accessories Items</label>
-                    <ProductMultiSelect
-                      products={accessoriesProducts}
-                      value={formData.itemIds}
-                      onChange={(itemIds) => handleFormChange("itemIds", itemIds)}
-                      error={errors.itemIds}
-                      placeholder="Choose accessories items"
-                    />
-                    {errors.itemIds && <p className="mt-1 text-xs text-red-600">{errors.itemIds}</p>}
-                  </div>
-                )}
               </div>
 
               {(submitError || submitSuccess) && (
@@ -1067,11 +879,9 @@ export default function Coupons() {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className="text-sm font-medium text-slate-900">
-                          {offer.moduleType === "grocery"
-                            ? "Grocery (Item-wise)"
-                            : offer.moduleType === "accessories"
-                              ? "Accessories (Item-wise)"
-                              : offer.restaurantScope === "all" || offer.restaurantName === "All Restaurants"
+                          {offer.moduleType && offer.moduleType !== "food"
+                            ? "Removed module (not in use)"
+                            : offer.restaurantScope === "all" || offer.restaurantName === "All Restaurants"
                                 ? "Global / Platform"
                                 : offer.restaurantName}
                         </span>
@@ -1221,10 +1031,7 @@ export default function Coupons() {
         // Resolve target names
         let targetList = [];
         if (o.moduleType === "grocery" || o.moduleType === "accessories") {
-          targetList = (o.itemIds || []).map(id => {
-            const match = [...groceryProducts, ...accessoriesProducts].find(p => String(p._id || p.id) === String(id));
-            return match ? match.name : `Item ID: ${id}`;
-          });
+          targetList = [`${o.itemIds?.length || 0} item(s) of a removed module`];
         } else {
           // Food
           if (o.restaurantScope === "selected") {

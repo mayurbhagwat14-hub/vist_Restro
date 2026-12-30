@@ -442,20 +442,6 @@ export default function RegularOrderReport() {
               <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
             </div>
 
-            <div className="relative flex-1 min-w-0">
-              <select
-                value={tempFilters.moduleType}
-                onChange={(e) => handleFilterChange("moduleType", e.target.value)}
-                className="w-full px-2.5 py-1.5 pr-5 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs appearance-none cursor-pointer"
-              >
-                <option value="all">All Modules</option>
-                <option value="food">Food</option>
-                <option value="grocery">Grocery</option>
-                <option value="accessories">Accessories</option>
-              </select>
-              <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
-            </div>
-
 
 
             <div className="relative flex-1 min-w-0">

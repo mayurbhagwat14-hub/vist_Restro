@@ -682,7 +682,7 @@ export default function AdminProfile() {
             <div className="md:col-span-2 border-t border-neutral-200 pt-6 mt-6 space-y-6">
               <div>
                 <h3 className="text-lg font-semibold text-neutral-900">Store / Admin Address Location</h3>
-                <p className="text-xs text-neutral-500 mt-1">This address serves as the delivery origin for Grocery and Accessories orders.</p>
+                <p className="text-xs text-neutral-500 mt-1">Your store / admin address.</p>
               </div>
 
               <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">

@@ -5,6 +5,21 @@ import * as foodTransactionService from '../../../modules/food/orders/services/f
 import { config } from '../../../config/env.js';
 import { logger } from '../../../utils/logger.js';
 
+/** Push for the customer, who may have closed the app right after paying. */
+const notifyCustomer = async (order, title, body, type) => {
+    const { notifyOwnersSafely } = await import('../../../modules/food/orders/services/order.helpers.js');
+    await notifyOwnersSafely([{ ownerType: 'USER', ownerId: order.userId }], {
+        title,
+        body,
+        data: {
+            type,
+            orderId: String(order._id),
+            orderMongoId: String(order._id),
+            link: `/food/user/orders/${order._id}`
+        }
+    });
+};
+
 /**
  * ✅ NEW: Centralized Razorpay Webhook Handler (Core Layer)
  * Manages atomic updates for order payments and refunds across all modules.
@@ -39,29 +54,21 @@ export const handleRazorpayWebhook = async (req, res) => {
             const rzOrderId = paymentObj.order_id;
             const rzPaymentId = paymentObj.id;
 
-            // 1. Try finding and updating FoodOrder
-            let order = await FoodOrder.findOne({ "payment.razorpay.orderId": rzOrderId });
-            let isGrocery = false;
-
-            if (!order) {
-                const { GroceryOrder } = await import('../../../modules/food/orders/models/groceryOrder.model.js');
-                order = await GroceryOrder.findOne({ "payment.razorpay.orderId": rzOrderId });
-                if (order) isGrocery = true;
-            }
-
+            // 1. Find and update the order
+            const order = await FoodOrder.findOne({ "payment.razorpay.orderId": rzOrderId });
             if (order) {
                 const wasPending = order.orderStatus === 'pending_payment';
                 order.payment.status = 'paid';
                 order.payment.razorpay.paymentId = rzPaymentId;
 
                 if (wasPending) {
-                    order.orderStatus = 'confirmed';
+                    order.orderStatus = 'created'; // stays here until the restaurant/admin accepts
                     if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
                     order.statusHistory.push({
                         at: new Date(),
                         byRole: "SYSTEM",
                         from: "pending_payment",
-                        to: "confirmed",
+                        to: "created",
                         note: "Payment synced via Webhook (payment.captured)"
                     });
                 }
@@ -83,6 +90,12 @@ export const handleRazorpayWebhook = async (req, res) => {
                         const { broadcastNewOrderToAdmin, notifyRestaurantNewOrder } = await import('../../../modules/food/orders/services/order.helpers.js');
                         await notifyRestaurantNewOrder(order);
                         await broadcastNewOrderToAdmin(order);
+                        await notifyCustomer(
+                            order,
+                            'Order Sent to Restaurant!',
+                            `Payment received for order #${order.order_id || order._id}. We will notify you once it is accepted.`,
+                            'order_created'
+                        );
                         logger.info(`Webhook successfully triggered notifications for confirmed order ${order.orderId || order._id}`);
                     } catch (notifErr) {
                         logger.warn(`Webhook failed to notify admin/restaurant for order ${order._id}: ${notifErr.message}`);
@@ -124,6 +137,12 @@ export const handleRazorpayWebhook = async (req, res) => {
 
             if (order) {
                 logger.info(`Webhook [refund.processed]: Synced Order ${order.orderId} (Refunded)`);
+                await notifyCustomer(
+                    order,
+                    'Refund processed',
+                    `Your refund of Rs ${refundAmount} for order #${order.order_id || order._id} has been processed.`,
+                    'refund_processed'
+                );
             } else {
                 // ✅ ADDED: Log warn if order not found for refund
                 logger.warn(`Webhook [refund.processed]: Order not found or already refunded for RZ-Payment: ${rzPaymentId}`);

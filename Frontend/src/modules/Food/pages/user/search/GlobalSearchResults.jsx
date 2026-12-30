@@ -25,14 +25,14 @@ export default function GlobalSearchResults() {
   
   const [query, setQuery] = useState(initialQuery)
   const moduleSettings = useModuleSettings()
-  const [results, setResults] = useState({ food: [], grocery: [], accessories: [], services: [] })
+  const [results, setResults] = useState({ food: [], services: [] })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [activeTab, setActiveTab] = useState("all")
 
   const performSearch = useCallback(async (searchTerm) => {
     if (!searchTerm || !searchTerm.trim()) {
-      setResults({ food: [], grocery: [], accessories: [], services: [] })
+      setResults({ food: [], services: [] })
       return
     }
     
@@ -48,16 +48,12 @@ export default function GlobalSearchResults() {
         const data = res.data.data.results;
         setResults({
           food: data.food || [],
-          grocery: data.grocery || [],
-          accessories: data.accessories || [],
           services: data.services || []
         })
 
         // Auto-select primary tab based on highest count if coming from empty or 'all'
         const counts = {
             food: data.food?.length || 0,
-            grocery: data.grocery?.length || 0,
-            accessories: data.accessories?.length || 0,
             services: data.services?.length || 0
         };
         const maxCategory = Object.keys(counts).reduce((a, b) => counts[a] > counts[b] ? a : b);
@@ -87,7 +83,7 @@ export default function GlobalSearchResults() {
   const handleClear = () => {
     setQuery("")
     setSearchParams({})
-    setResults({ food: [], grocery: [], accessories: [], services: [] })
+    setResults({ food: [], services: [] })
     setActiveTab("all")
   }
 
@@ -95,8 +91,6 @@ export default function GlobalSearchResults() {
   const displayResults = useMemo(() => {
     const activeData = {
       food: results.food || [],
-      grocery: moduleSettings.grocery ? (results.grocery || []) : [],
-      accessories: moduleSettings.accessories ? (results.accessories || []) : [],
       services: moduleSettings.services ? (results.services || []) : []
     };
 
@@ -105,8 +99,6 @@ export default function GlobalSearchResults() {
     }
     return {
       food: activeTab === "food" ? activeData.food : [],
-      grocery: activeTab === "grocery" ? activeData.grocery : [],
-      accessories: activeTab === "accessories" ? activeData.accessories : [],
       services: activeTab === "services" ? activeData.services : []
     };
   }, [results, activeTab, moduleSettings]);
@@ -143,7 +135,7 @@ export default function GlobalSearchResults() {
                  }
               }}
               className="pl-12 pr-12 h-12 w-full bg-slate-100 dark:bg-zinc-800 border-none focus:ring-2 focus:ring-rose-500 rounded-full text-base"
-              placeholder="Search across Food, Grocery, Accessories, Services..."
+              placeholder="Search food, dishes, restaurants..."
             />
             {query && (
               <button onClick={handleClear} className="absolute right-4 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600">
@@ -197,24 +189,6 @@ export default function GlobalSearchResults() {
                         >
                             Food ({results.food?.length || 0})
                         </Button>
-                        {moduleSettings.grocery && (
-                          <Button 
-                              variant={activeTab === "grocery" ? "default" : "outline"}
-                              className={activeTab === "grocery" ? "bg-green-500 hover:bg-green-600 rounded-full" : "rounded-full"}
-                              onClick={() => setActiveTab("grocery")}
-                          >
-                              Grocery ({results.grocery?.length || 0})
-                          </Button>
-                        )}
-                        {moduleSettings.accessories && (
-                          <Button 
-                              variant={activeTab === "accessories" ? "default" : "outline"}
-                              className={activeTab === "accessories" ? "bg-blue-500 hover:bg-blue-600 rounded-full" : "rounded-full"}
-                              onClick={() => setActiveTab("accessories")}
-                          >
-                              Accessories ({results.accessories?.length || 0})
-                          </Button>
-                        )}
                         {moduleSettings.services && (
                           <Button 
                               variant={activeTab === "services" ? "default" : "outline"}
@@ -276,66 +250,6 @@ export default function GlobalSearchResults() {
                         </section>
                         )}
 
-                        {/* Grocery Section */}
-                        {displayResults.grocery.length > 0 && (
-                        <section>
-                            <div className="flex items-center gap-2 mb-4">
-                            <div className="w-1.5 h-6 bg-green-500 rounded-full" />
-                            <h2 className="text-xl font-bold dark:text-white">Grocery</h2>
-                            </div>
-                            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                            {displayResults.grocery.map((r, i) => (
-                                <Link to={`/food/user/product/${r._id}?module=grocery`} key={`g-${r._id}-${i}`} className="bg-white dark:bg-zinc-900 rounded-2xl p-3 shadow-sm border border-slate-100 dark:border-zinc-800 hover:shadow-md transition-shadow group flex flex-col h-full">
-                                    <div className="relative aspect-square rounded-xl overflow-hidden bg-slate-50 mb-3 flex items-center justify-center">
-                                        <img 
-                                            src={getMediaUrl(r.image || (Array.isArray(r.images) && r.images[0]))} 
-                                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300 mix-blend-multiply dark:mix-blend-normal"
-                                            onError={(e) => (e.target.src = "/placeholder-dish.jpg")}
-                                        />
-                                    </div>
-                                    <div className="flex-1 flex flex-col">
-                                        <div className="text-xs text-slate-400 mb-1">{r.brand}</div>
-                                        <h3 className="text-sm font-semibold text-slate-800 dark:text-white line-clamp-2 mb-2 leading-tight flex-1">{r.name}</h3>
-                                        <div className="flex items-center justify-between mt-auto">
-                                            <span className="font-bold text-slate-900 dark:text-white">₹{r.price || r.mrp}</span>
-                                        </div>
-                                    </div>
-                                </Link>
-                            ))}
-                            </div>
-                        </section>
-                        )}
-
-                        {/* Accessories Section */}
-                        {displayResults.accessories.length > 0 && (
-                        <section>
-                            <div className="flex items-center gap-2 mb-4">
-                            <div className="w-1.5 h-6 bg-blue-500 rounded-full" />
-                            <h2 className="text-xl font-bold dark:text-white">Accessories</h2>
-                            </div>
-                            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                            {displayResults.accessories.map((r, i) => (
-                                <Link to={`/food/user/product/${r._id}?module=accessories`} key={`a-${r._id}-${i}`} className="bg-white dark:bg-zinc-900 rounded-2xl p-3 shadow-sm border border-slate-100 dark:border-zinc-800 hover:shadow-md transition-shadow group flex flex-col h-full">
-                                    <div className="relative aspect-square rounded-xl overflow-hidden bg-slate-50 mb-3 flex items-center justify-center">
-                                        <img 
-                                            src={getMediaUrl(r.image || (Array.isArray(r.images) && r.images[0]))} 
-                                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300 mix-blend-multiply dark:mix-blend-normal"
-                                            onError={(e) => (e.target.src = "/placeholder-dish.jpg")}
-                                        />
-                                    </div>
-                                    <div className="flex-1 flex flex-col">
-                                        <div className="text-xs text-slate-400 mb-1">{r.brand}</div>
-                                        <h3 className="text-sm font-semibold text-slate-800 dark:text-white line-clamp-2 mb-2 leading-tight flex-1">{r.name}</h3>
-                                        <div className="flex items-center justify-between mt-auto">
-                                            <span className="font-bold text-slate-900 dark:text-white">₹{r.price || r.mrp}</span>
-                                        </div>
-                                    </div>
-                                </Link>
-                            ))}
-                            </div>
-                        </section>
-                        )}
-
                         {/* Services Section */}
                         {displayResults.services.length > 0 && (
                         <section>
@@ -391,7 +305,7 @@ export default function GlobalSearchResults() {
                     <Search className="w-10 h-10 text-slate-300" />
                 </div>
                 <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-3">What are you looking for?</h2>
-                <p className="text-slate-500 max-w-sm text-base">Search across all our offerings including food, grocery, accessories, and services.</p>
+                <p className="text-slate-500 max-w-sm text-base">Search for dishes and restaurants.</p>
             </div>
         )}
       </div>

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom"
-import { useState, useMemo } from "react"
+import { useState } from "react"
 
 import { Heart, ArrowRight, ArrowLeft, Bookmark, X, ShoppingCart } from "lucide-react"
 import AnimatedPage from "@food/components/user/AnimatedPage"
@@ -15,8 +15,8 @@ export default function Favorites() {
   const navigate = useNavigate()
   const { getDishFavorites, removeDishFavorite } = useProfile()
   const { addToCart } = useCart()
-  const dishFavorites = getDishFavorites()
-  const [activeTab, setActiveTab] = useState("all") // "all", "food", "grocery", "accessories"
+  // Grocery/accessories were removed from the app: hide such items saved earlier
+  const dishFavorites = getDishFavorites().filter((d) => (d.type || "food") === "food")
   const [selectedProduct, setSelectedProduct] = useState(null)
 
   const handleRemoveDishFavorite = (e, dishId, restaurantId, type = "food") => {
@@ -27,14 +27,6 @@ export default function Favorites() {
   }
 
   const totalFavorites = dishFavorites.length
-
-  const filteredDishes = useMemo(() => {
-    if (activeTab === "all") return dishFavorites
-    if (activeTab === "food") return dishFavorites.filter((d) => (d.type || "food") === "food")
-    if (activeTab === "grocery") return dishFavorites.filter((d) => d.type === "grocery")
-    if (activeTab === "accessories") return dishFavorites.filter((d) => d.type === "accessories")
-    return []
-  }, [dishFavorites, activeTab])
 
   if (totalFavorites === 0) {
     return (
@@ -87,64 +79,11 @@ export default function Favorites() {
           </div>
         </ScrollReveal>
 
-        {/* Unified Filter Tabs */}
-        <div className="flex gap-2 mb-6 border-b border-[#EADBCE] dark:border-white/10 pb-2 overflow-x-auto scrollbar-hide">
-          {[
-            { id: "all", label: `All (${dishFavorites.length})` },
-            { id: "food", label: `Food (${dishFavorites.filter(d => (d.type || 'food') === 'food').length})` },
-            { id: "grocery", label: `Grocery (${dishFavorites.filter(d => d.type === 'grocery').length})` },
-            { id: "accessories", label: `Accessories (${dishFavorites.filter(d => d.type === 'accessories').length})` },
-          ].map((tab) => {
-            const isSelected = activeTab === tab.id
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2 font-semibold text-xs whitespace-nowrap transition-all rounded-xl cursor-pointer ${isSelected
-                    ? "bg-[#5C381E] text-white shadow-xs font-bold"
-                    : "bg-[#FFFDF9] dark:bg-[#1A1410] border border-[#EADBCE] dark:border-white/10 text-[#7C6E65] dark:text-gray-400 hover:text-[#5C381E] hover:border-[#C5A059]"
-                  }`}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
-
         {/* Wishlist Items List */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-          {filteredDishes.length === 0 ? (
-            <div className="col-span-full text-center py-12">
-              <Bookmark className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-              <p className="text-muted-foreground text-lg mb-4">No items saved under this category yet</p>
-              <Link to="/user">
-                <Button
-                  className="text-white border-0"
-                  style={{
-                    background: "linear-gradient(135deg, rgba(var(--module-theme-rgb,92, 56, 30),0.92), var(--module-theme-color,#5C381E))",
-                    boxShadow: "0 8px 18px rgba(var(--module-theme-rgb,92, 56, 30),0.25)",
-                  }}
-                >
-                  Explore Items
-                </Button>
-              </Link>
-            </div>
-          ) : (
-            filteredDishes.map((dish, index) => {
+          {dishFavorites.map((dish, index) => {
               const type = dish.type || "food"
-              let categoryName = "Item"
-              let badgeText = "Food"
-
-              if (type === "food") {
-                categoryName = dish.restaurantName || "Restaurant"
-                badgeText = "Food"
-              } else if (type === "grocery") {
-                categoryName = dish.category?.name || "Grocery Item"
-                badgeText = "Grocery"
-              } else if (type === "accessories") {
-                categoryName = dish.category?.name || "Accessory"
-                badgeText = "Accessories"
-              }
+              const categoryName = dish.restaurantName || "Restaurant"
 
               return (
                 <ScrollReveal key={`${dish.id}-${type}`} delay={index * 0.1}>
@@ -152,7 +91,7 @@ export default function Favorites() {
                     <Card className="overflow-hidden h-full cursor-pointer hover:shadow-lg transition-shadow relative">
                       {/* Type Badge */}
                       <div className="absolute top-2 left-2 z-10 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-bold text-white uppercase tracking-wider">
-                        {badgeText}
+                        Food
                       </div>
 
                       <div className="h-32 w-full relative overflow-hidden bg-gray-50 dark:bg-gray-900">
@@ -188,8 +127,6 @@ export default function Favorites() {
                         </div>
                         <div className="flex items-center justify-between text-xs pt-2 border-t">
                           <div className="flex items-center gap-1">
-                            {type === "food" && (
-                              <>
                                 {dish.foodType === "Veg" ? (
                                   <div className="w-3 h-3 border-2 border-green-600 flex items-center justify-center rounded-sm">
                                     <div className="w-1.5 h-1.5 bg-green-600 rounded-full"></div>
@@ -200,11 +137,6 @@ export default function Favorites() {
                                   </div>
                                 )}
                                 <span className="text-muted-foreground font-medium text-xs">{dish.foodType || "N/A"}</span>
-                              </>
-                            )}
-                            {type !== "food" && (
-                              <span className="text-muted-foreground font-medium text-xs">{dish.unit || "1 unit"}</span>
-                            )}
                           </div>
                           <div className="text-sm font-bold text-primary-orange">
                             {"\u20B9"}{Math.round(dish.price || 0)}
@@ -219,8 +151,7 @@ export default function Favorites() {
                   </div>
                 </ScrollReveal>
               )
-            })
-          )}
+            })}
         </div>
       </div>
 
@@ -228,16 +159,7 @@ export default function Favorites() {
       <Sheet open={!!selectedProduct} onOpenChange={(open) => !open && setSelectedProduct(null)}>
         <SheetContent side="bottom" className="h-[80vh] md:h-[90vh] md:w-[500px] md:mx-auto md:mb-4 rounded-t-3xl md:rounded-3xl p-0 flex flex-col overflow-hidden bg-white dark:bg-[#121212] font-outfit border-0 shadow-2xl z-[99999]">
           {selectedProduct && (() => {
-            const type = selectedProduct.type || "food"
-            let badgeText = "Food"
-            let categoryName = selectedProduct.restaurantName || "Restaurant"
-            if (type === "grocery") {
-              badgeText = "Grocery"
-              categoryName = selectedProduct.category?.name || "Grocery Item"
-            } else if (type === "accessories") {
-              badgeText = "Accessories"
-              categoryName = selectedProduct.category?.name || "Accessory"
-            }
+            const categoryName = selectedProduct.restaurantName || "Restaurant"
 
             return (
               <>
@@ -262,7 +184,7 @@ export default function Favorites() {
                 <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
                   <div className="flex items-center gap-2 mb-4">
                     <span className="bg-orange-100 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400 text-xs px-2.5 py-1 rounded-md font-bold uppercase tracking-wider">
-                      {badgeText}
+                      Food
                     </span>
                     <span className="bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs px-2.5 py-1 rounded-md font-bold">
                       {categoryName}

@@ -1,13 +1,11 @@
 import React, { useRef, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { UtensilsCrossed, ShoppingCart, ShoppingBag, Briefcase, Car } from "lucide-react";
+import { UtensilsCrossed, ShoppingBag, Briefcase, Car } from "lucide-react";
 import { MODULES, useActiveModule } from "@food/hooks/useActiveModule";
 import { useModuleSettings } from "@food/hooks/useModuleSettings";
 
 const iconMap = {
   "food": UtensilsCrossed,
-  "grocery": ShoppingCart,
-  "accessories": ShoppingBag,
   "services": Briefcase,
   "car-booking": Car
 };
@@ -21,8 +19,6 @@ export default function ModuleNavbar({ className = "" }) {
   const visibleModules = useMemo(() => {
     return MODULES.filter((module) => {
       if (module.id === "food") return true;
-      if (module.id === "grocery") return Boolean(moduleSettings.grocery);
-      if (module.id === "accessories") return Boolean(moduleSettings.accessories);
       if (module.id === "services") return Boolean(moduleSettings.services);
       return false;
     });

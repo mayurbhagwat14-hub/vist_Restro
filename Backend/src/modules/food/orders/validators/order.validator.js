@@ -56,7 +56,7 @@ export function validateCalculateOrderDto(body) {
         zoneId: z.string().nullable().optional(),
         couponCode: z.string().nullable().optional(),
         deliveryFleet: z.string().nullable().optional(),
-        moduleType: z.enum(['food', 'grocery', 'accessories', 'all', 'unified']).optional()
+        moduleType: z.enum(['food', 'all', 'unified']).optional()
     });
     const result = schema.safeParse(body);
     if (!result.success) {
@@ -72,7 +72,7 @@ export function validateCreateOrderDto(body) {
     const schema = z.object({
         items: z.array(orderItemSchema).min(1, 'At least one item required'),
         address: addressSchema,
-        moduleType: z.enum(['food', 'grocery', 'accessories', 'all', 'unified']).optional(),
+        moduleType: z.enum(['food', 'all', 'unified']).optional(),
         restaurantId: z.string().nullable().optional(),
         restaurantName: z.string().nullable().optional(),
         customerName: z.string().nullable().optional(),

@@ -14,8 +14,6 @@ import quickSpicyLogo from "@food/assets/vist-logo.png"
 import { getCachedSettings, loadBusinessSettings } from "@food/utils/businessSettings"
 import HeaderNotificationBell from "./HeaderNotificationBell"
 import { searchAPI } from "@/services/api"
-import GroceryProductSheet from "@food/components/user/GroceryProductSheet"
-import AccessoriesProductSheet from "@food/components/user/AccessoriesProductSheet"
 import { Loader2 } from "lucide-react"
 
 const debugLog = (...args) => { }
@@ -40,11 +38,9 @@ export default function DesktopNavbar({ showLogo = true }) {
     const cartCount = getCartCount()
 
     // Global Search Dropdown State
-    const [searchResults, setSearchResults] = useState({ food: [], grocery: [], accessories: [], services: [] })
+    const [searchResults, setSearchResults] = useState({ food: [], services: [] })
     const [isSearching, setIsSearching] = useState(false)
     const [showDropdown, setShowDropdown] = useState(false)
-    const [selectedGroceryProduct, setSelectedGroceryProduct] = useState(null)
-    const [selectedAccessoriesProduct, setSelectedAccessoriesProduct] = useState(null)
 
     // Helper to resolve media URLs consistently
     const getMediaUrl = (url) => {
@@ -72,18 +68,12 @@ export default function DesktopNavbar({ showLogo = true }) {
     }
 
     // Check active routes - support both /user/* and /* paths
-    const isUnder250 = location.pathname === "/food/user/under-250" || location.pathname === "/food/under-250"
     const isProfile = location.pathname.startsWith("/food/user/profile") || location.pathname.startsWith("/food/profile")
     const isServices = location.pathname === "/food/user/services" || location.pathname === "/food/services"
-    const isAccessories = location.pathname === "/food/user/accessories" || location.pathname === "/food/accessories"
-    const isDelivery = !isUnder250 && !isProfile && !isServices && !isAccessories && (location.pathname === "/food/user" || location.pathname === "/food" || (location.pathname.startsWith("/food/user") && !location.pathname.includes("/under-250") && !location.pathname.includes("/services") && !location.pathname.includes("/profile") && !location.pathname.includes("/accessories")))
+    const isDelivery = !isProfile && !isServices && (location.pathname === "/food/user" || location.pathname === "/food" || (location.pathname.startsWith("/food/user") && !location.pathname.includes("/services") && !location.pathname.includes("/profile")))
     const isBannerRoute =
         location.pathname === "/food/user" ||
-        location.pathname === "/food" ||
-        location.pathname === "/food/user/under-250" ||
-        location.pathname === "/food/under-250" ||
-        location.pathname === "/food/user/accessories" ||
-        location.pathname === "/food/accessories"
+        location.pathname === "/food"
 
     // Load business settings logo
     useEffect(() => {
@@ -169,7 +159,7 @@ export default function DesktopNavbar({ showLogo = true }) {
     useEffect(() => {
         const q = heroSearch.trim();
         if (q.length < 2) {
-            setSearchResults({ food: [], grocery: [], accessories: [], services: [] })
+            setSearchResults({ food: [], services: [] })
             setShowDropdown(false)
             return;
         }
@@ -183,8 +173,6 @@ export default function DesktopNavbar({ showLogo = true }) {
                     const data = res.data.data.results;
                     setSearchResults({
                         food: data.food?.slice(0, 8) || [],
-                        grocery: [],
-                        accessories: [],
                         services: []
                     })
                 }
@@ -222,11 +210,7 @@ export default function DesktopNavbar({ showLogo = true }) {
 
     const handleResultClick = (item, type) => {
         setShowDropdown(false)
-        if (type === "grocery") {
-            setSelectedGroceryProduct(item)
-        } else if (type === "accessories") {
-            setSelectedAccessoriesProduct(item)
-        } else if (type === "food") {
+        if (type === "food") {
             const isRestaurant = item.matchType === 'restaurant';
             const linkTo = isRestaurant ? `/food/user/restaurants/${item._id}` : `/food/user/restaurants/${item.restaurantSlug || item.restaurantId}?dish=${item._id}`;
             navigate(linkTo)
@@ -496,15 +480,6 @@ export default function DesktopNavbar({ showLogo = true }) {
                 </div>
             </div>
 
-            {/* Sheets */}
-            <GroceryProductSheet 
-                selectedProduct={selectedGroceryProduct} 
-                setSelectedProduct={setSelectedGroceryProduct} 
-            />
-            <AccessoriesProductSheet 
-                selectedProduct={selectedAccessoriesProduct} 
-                setSelectedProduct={setSelectedAccessoriesProduct} 
-            />
         </nav>
     )
 }

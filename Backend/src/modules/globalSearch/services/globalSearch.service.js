@@ -1,13 +1,11 @@
 import mongoose from 'mongoose';
 import { FoodItem } from '../../food/admin/models/food.model.js';
 import { FoodRestaurant } from '../../food/restaurant/models/restaurant.model.js';
-import { GroceryProduct } from '../../food/admin/models/groceryProduct.model.js';
-import { AccessoriesProduct } from '../../accessories/models/accessoriesProduct.model.js';
 import { VendorService } from '../../services/models/vendorService.model.js';
 
 /**
  * Global Search Service
- * Searches across Food (Restaurants, Items), Grocery, Accessories, and Services concurrently.
+ * Searches across Food (Restaurants, Items) and Services concurrently.
  */
 export const searchGlobal = async (query = {}) => {
     const { q, limit = 10 } = query;
@@ -17,8 +15,8 @@ export const searchGlobal = async (query = {}) => {
         return {
             success: true,
             data: {
-                results: { food: [], grocery: [], accessories: [], services: [] },
-                counts: { food: 0, grocery: 0, accessories: 0, services: 0 },
+                results: { food: [], services: [] },
+                counts: { food: 0, services: 0 },
                 total: 0
             }
         };
@@ -44,25 +42,7 @@ export const searchGlobal = async (query = {}) => {
             name: { $regex: regex }
         }).limit(limitNum).lean();
 
-        // 2. Grocery Search
-        const groceryPromise = GroceryProduct.find({
-            isActive: true,
-            $or: [
-                { name: { $regex: regex } },
-                { brand: { $regex: regex } }
-            ]
-        }).limit(limitNum).lean();
-
-        // 3. Accessories Search
-        const accessoriesPromise = AccessoriesProduct.find({
-            isActive: true,
-            $or: [
-                { name: { $regex: regex } },
-                { brand: { $regex: regex } }
-            ]
-        }).limit(limitNum).lean();
-
-        // 4. Services Search
+        // 2. Services Search
         const servicesPromise = VendorService.find({
             isActive: true,
             name: { $regex: regex }
@@ -72,14 +52,10 @@ export const searchGlobal = async (query = {}) => {
         const [
             restaurants,
             dishes,
-            grocery,
-            accessories,
             services
         ] = await Promise.all([
             foodRestaurantPromise,
             foodItemPromise,
-            groceryPromise,
-            accessoriesPromise,
             servicesPromise
         ]);
 
@@ -123,17 +99,13 @@ export const searchGlobal = async (query = {}) => {
         const responseData = {
             results: {
                 food: foodResults,
-                grocery,
-                accessories,
                 services
             },
             counts: {
                 food: foodResults.length,
-                grocery: grocery.length,
-                accessories: accessories.length,
                 services: services.length
             },
-            total: foodResults.length + grocery.length + accessories.length + services.length
+            total: foodResults.length + services.length
         };
 
         return {

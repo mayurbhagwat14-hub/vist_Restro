@@ -1,8 +1,6 @@
 // gourmet service import removed
 import { getLandingSettings } from '../services/landingSettings.service.js';
 import { FoodHeroBanner } from '../models/heroBanner.model.js';
-import { FoodUnder250Banner } from '../models/under250Banner.model.js';
-import { FoodAccessoriesBanner } from '../models/accessoriesBanner.model.js';
 // dining banner model import removed
 import { FoodExploreIcon } from '../models/exploreIcon.model.js';
 import { HomePromotionBanner } from '../models/homePromotionBanner.model.js';
@@ -64,24 +62,6 @@ export const getPublicTopBannersController = async (req, res, next) => {
             };
         });
         return sendResponse(res, 200, 'Top banners fetched', { banners });
-    } catch (error) {
-        next(error);
-    }
-};
-
-export const getPublicUnder250BannersController = async (req, res, next) => {
-    try {
-        const docs = await FoodUnder250Banner.find({ isActive: true }).sort({ sortOrder: 1, createdAt: -1 }).lean();
-        return sendResponse(res, 200, 'Under 250 banners fetched', { banners: docs });
-    } catch (error) {
-        next(error);
-    }
-};
-
-export const getPublicAccessoriesBannersController = async (req, res, next) => {
-    try {
-        const docs = await FoodAccessoriesBanner.find({ isActive: true }).sort({ sortOrder: 1, createdAt: -1 }).lean();
-        return sendResponse(res, 200, 'Accessories banners fetched', { banners: docs });
     } catch (error) {
         next(error);
     }
@@ -150,7 +130,7 @@ export const getPublicLandingSettingsController = async (req, res, next) => {
 };
 
 /**
- * Validate current stock for food item, grocery product, or accessory product in real-time
+ * Validate a food item's current availability in real-time
  */
 export const validateStockController = async (req, res, next) => {
     try {
@@ -170,20 +150,6 @@ export const validateStockController = async (req, res, next) => {
                 // Dishes are cooked to order: no stock count, only the availability toggle.
                 stock = Number.MAX_SAFE_INTEGER;
                 isAvailable = item.isAvailable !== false && item.approvalStatus === 'approved';
-            }
-        } else if (type === 'grocery') {
-            const { GroceryProduct } = await import('../../admin/models/groceryProduct.model.js');
-            const item = await GroceryProduct.findById(itemId).lean();
-            if (item) {
-                stock = item.quantity || 0;
-                isAvailable = item.isActive !== false;
-            }
-        } else if (type === 'accessories') {
-            const { AccessoriesProduct } = await import('../../../accessories/models/accessoriesProduct.model.js');
-            const item = await AccessoriesProduct.findById(itemId).lean();
-            if (item) {
-                stock = item.quantity || 0;
-                isAvailable = item.isActive !== false;
             }
         }
 

@@ -24,7 +24,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-import { Activity, ArrowUpRight, ShoppingBag, CreditCard, Truck, Receipt, DollarSign, Store, UserCheck, Package, UserCircle, Clock, CheckCircle, Plus, XCircle, Watch } from "lucide-react"
+import { Activity, ArrowUpRight, ShoppingBag, CreditCard, Truck, Receipt, DollarSign, Store, UserCheck, Package, UserCircle, Clock, CheckCircle, Plus, XCircle } from "lucide-react"
 import { adminAPI } from "@food/api"
 const debugLog = () => {}
 const debugError = () => {}
@@ -166,8 +166,6 @@ export default function AdminHome() {
   const totalDeliveryBoys = dashboardData?.deliveryBoys?.total || 0
   const pendingDeliveryBoyRequests = dashboardData?.deliveryBoys?.pendingRequests || 0
   const totalFoods = dashboardData?.foods?.total || 0
-  const totalGroceryProducts = dashboardData?.groceryProducts?.total || 0
-  const totalAccessoriesProducts = dashboardData?.accessoriesProducts?.total || 0
   const totalAddons = dashboardData?.addons?.total || 0
   const totalCustomers = dashboardData?.customers?.total || 0
   const pendingOrders = dashboardData?.orderStats?.pending || 0
@@ -307,22 +305,6 @@ export default function AdminHome() {
               icon={<UserCircle className="h-5 w-5 text-cyan-600" />}
               accent="bg-cyan-200/40"
               path="/admin/food/customers"
-            />
-            <MetricCard
-              title="Total grocery"
-              value={totalGroceryProducts.toLocaleString("en-IN")}
-              helper="Approved grocery items"
-              icon={<ShoppingBag className="h-5 w-5 text-green-600" />}
-              accent="bg-green-200/40"
-              path="/admin/food/grocery-products"
-            />
-            <MetricCard
-              title="Total accessories"
-              value={totalAccessoriesProducts.toLocaleString("en-IN")}
-              helper="Approved accessories items"
-              icon={<Watch className="h-5 w-5 text-indigo-600" />}
-              accent="bg-indigo-200/40"
-              path="/admin/food/accessories-products"
             />
             <MetricCard
               title="Pending orders"

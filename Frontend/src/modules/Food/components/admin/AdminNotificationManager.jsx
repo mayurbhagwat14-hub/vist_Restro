@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import io from "socket.io-client";
 import { toast } from "sonner";
@@ -7,6 +7,7 @@ import { adminAPI } from "@food/api";
 import { adminAlertSound } from "@food/utils/adminAlertSound";
 import { canCurrentAdminManageOrders } from "@food/utils/adminRbac";
 import AssignDeliveryPartnerModal from "@food/components/admin/orders/AssignDeliveryPartnerModal";
+import NewOrderPopup from "@food/components/admin/orders/NewOrderPopup";
 
 // Food order id behind an order alert, or null when a rider cannot be assigned to it.
 const getAssignableOrderId = (payload = {}) => {
@@ -25,6 +26,18 @@ export default function AdminNotificationManager() {
   const recentAlertsRef = useRef(new Map());
   const isFirstPollRef = useRef(true);
   const [assignOrder, setAssignOrder] = useState(null);
+  const popupRef = useRef(null);
+
+  const openAssignModal = useCallback(async (orderMongoId) => {
+    try {
+      const res = await adminAPI.getOrderById(orderMongoId);
+      const order = res?.data?.data?.order || res?.data?.data;
+      if (!order?._id) throw new Error("Order not found");
+      setAssignOrder(order);
+    } catch (error) {
+      toast.error(error?.response?.data?.message || "Could not open this order for assignment");
+    }
+  }, []);
 
   useEffect(() => {
     // Request notification permission on mount if supported and not denied
@@ -67,17 +80,6 @@ export default function AdminNotificationManager() {
 
     socketRef.current = socket;
 
-    const openAssignModal = async (orderMongoId) => {
-      try {
-        const res = await adminAPI.getOrderById(orderMongoId);
-        const order = res?.data?.data?.order || res?.data?.data;
-        if (!order?._id) throw new Error("Order not found");
-        setAssignOrder(order);
-      } catch (error) {
-        toast.error(error?.response?.data?.message || "Could not open this order for assignment");
-      }
-    };
-
     const handleIncomingRealtimeOrder = (payload = {}) => {
       const orderId =
         payload?.orderId ||
@@ -100,57 +102,52 @@ export default function AdminNotificationManager() {
         }
       }
 
-      const moduleType = String(payload?.moduleType || payload?.category || "food").toLowerCase();
-      let defaultLink = "/admin/food/orders/all";
-      if (moduleType === "grocery") defaultLink = "/admin/food/grocery-orders/all";
-      else if (moduleType === "accessories") defaultLink = "/admin/food/accessories-orders/all";
-
-      const targetLink = payload?.link || defaultLink;
+      const targetLink = payload?.link || "/admin/food/orders/all";
       const title = payload?.title || "New Order Received";
       const restaurantName = payload?.restaurantName || payload?.metaData?.restaurantName || "";
       const description =
         payload?.message ||
         (restaurantName ? `${restaurantName} • #${orderId}` : `Order #${orderId}`);
 
-      // 1. Play real-time alert sound (continuous looping until dismissed or accepted)
-      adminAlertSound.playAlert({
-        id: orderId,
-        loop: true,
-        maxDurationMs: 45000,
-      });
-
-      // 2. Display actionable Sonner toast
+      // 1. Orders waiting to be accepted open the new-order popup, which rings by itself.
+      //    Every other alert (rider rejected, feedback...) rings and shows a toast.
       const assignableOrderId = canCurrentAdminManageOrders("edit") ? getAssignableOrderId(payload) : null;
-      const viewOrder = {
-        label: "View Order",
-        onClick: () => {
-          adminAlertSound.stopAlert();
-          navigate(targetLink);
-        },
+      const showToast = () => {
+        adminAlertSound.playAlert({ id: orderId, loop: true, maxDurationMs: 45000 });
+        const viewOrder = {
+          label: "View Order",
+          onClick: () => {
+            adminAlertSound.stopAlert();
+            navigate(targetLink);
+          },
+        };
+        toast.info(title, {
+          id: `admin-order-${orderId}`,
+          description,
+          duration: 30000,
+          action: assignableOrderId
+            ? {
+                label: "Assign Rider",
+                onClick: () => {
+                  adminAlertSound.stopAlert();
+                  openAssignModal(assignableOrderId);
+                },
+              }
+            : viewOrder,
+          cancel: assignableOrderId ? viewOrder : undefined,
+          onDismiss: () => adminAlertSound.stopAlert(),
+          onAutoClose: () => adminAlertSound.stopAlert(),
+        });
       };
-      toast.info(title, {
-        id: `admin-order-${orderId}`,
-        description,
-        duration: 30000,
-        action: assignableOrderId
-          ? {
-              label: "Assign Rider",
-              onClick: () => {
-                adminAlertSound.stopAlert();
-                openAssignModal(assignableOrderId);
-              },
-            }
-          : viewOrder,
-        cancel: assignableOrderId ? viewOrder : undefined,
-        onDismiss: () => {
-          adminAlertSound.stopAlert();
-        },
-        onAutoClose: () => {
-          adminAlertSound.stopAlert();
-        },
-      });
+      if (assignableOrderId && popupRef.current) {
+        popupRef.current.sync().then((shownIds) => {
+          if (!shownIds.has(assignableOrderId)) showToast();
+        });
+      } else {
+        showToast();
+      }
 
-      // 3. Trigger native browser push notification if permitted
+      // 2. Trigger native browser push notification if permitted
       if (
         typeof window !== "undefined" &&
         "Notification" in window &&
@@ -166,7 +163,7 @@ export default function AdminNotificationManager() {
         }
       }
 
-      // 4. Notify Navbar unread badge and active order tables
+      // 3. Notify Navbar unread badge and active order tables
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("adminNotificationsUpdated"));
         window.dispatchEvent(new CustomEvent("adminNewOrderReceived", { detail: payload }));
@@ -267,18 +264,21 @@ export default function AdminNotificationManager() {
         socket.disconnect();
       }
     };
-  }, [navigate]);
+  }, [navigate, openAssignModal]);
 
   return (
-    <AssignDeliveryPartnerModal
-      isOpen={Boolean(assignOrder)}
-      onOpenChange={(open) => {
-        if (!open) setAssignOrder(null);
-      }}
-      order={assignOrder}
-      onAssigned={(order) => {
-        window.dispatchEvent(new CustomEvent("adminDispatchUpdated", { detail: { orderMongoId: order?._id } }));
-      }}
-    />
+    <>
+      <NewOrderPopup ref={popupRef} onAssignRider={openAssignModal} />
+      <AssignDeliveryPartnerModal
+        isOpen={Boolean(assignOrder)}
+        onOpenChange={(open) => {
+          if (!open) setAssignOrder(null);
+        }}
+        order={assignOrder}
+        onAssigned={(order) => {
+          window.dispatchEvent(new CustomEvent("adminDispatchUpdated", { detail: { orderMongoId: order?._id } }));
+        }}
+      />
+    </>
   );
 }

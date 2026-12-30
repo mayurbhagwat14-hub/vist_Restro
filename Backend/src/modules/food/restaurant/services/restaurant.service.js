@@ -1241,6 +1241,8 @@ export const listPublicOffers = async () => {
     const now = new Date();
     const filter = {
         status: 'active',
+        // Offers of the removed grocery/accessories modules must not be shown or auto-applied
+        moduleType: { $nin: ['grocery', 'accessories'] },
         $and: [
             { $or: [{ startDate: { $exists: false } }, { startDate: null }, { startDate: { $lte: now } }] },
             { $or: [{ endDate: { $exists: false } }, { endDate: null }, { endDate: { $gt: now } }] }

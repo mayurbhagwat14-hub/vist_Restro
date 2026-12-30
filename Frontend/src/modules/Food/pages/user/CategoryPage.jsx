@@ -29,7 +29,7 @@ const filterOptions = [
   { id: 'under-30-mins', label: 'Under 30 mins' },
   { id: 'price-match', label: 'Price Match', hasIcon: true },
   { id: 'flat-50-off', label: 'Flat 50% OFF', hasIcon: true },
-  { id: 'under-250', label: 'Grocery' },
+  { id: 'under-250', label: 'Under ₹99' },
   { id: 'rating-4-plus', label: 'Rating 4.0+' },
 ]
 
@@ -2302,7 +2302,7 @@ export default function CategoryPage() {
                               : 'border-gray-200 dark:border-gray-700 hover:border-green-600'
                               }`}
                           >
-                            <span className={`text-sm md:text-base font-medium ${activeFilters.has('under-250') ? 'text-[#5C381E]' : 'text-gray-700 dark:text-gray-300'}`}>Grocery</span>
+                            <span className={`text-sm md:text-base font-medium ${activeFilters.has('under-250') ? 'text-[#5C381E]' : 'text-gray-700 dark:text-gray-300'}`}>Under ₹99</span>
                           </button>
                           <button
                             onClick={() => toggleFilter('price-under-500')}

@@ -5,6 +5,7 @@ import { API_BASE_URL } from '@food/api/config';
 import { userAPI } from '@food/api';
 import { dispatchNotificationInboxRefresh } from '@food/hooks/useNotificationInbox';
 import { shouldShowNotificationAlert } from '@food/utils/notificationDedupe';
+import { getCustomerStatusLabel } from '@food/utils/orderStatus';
 
 const debugLog = (...args) => {
   if (import.meta.env.DEV) {
@@ -106,6 +107,8 @@ export const useUserNotifications = () => {
       debugLog('✅ User Socket connected, userId:', userId);
       setIsConnected(true);
       if (typeof window !== 'undefined') window.orderSocketConnected = true;
+      // Ask again for anything missed while the app was closed (e.g. a waiting handover OTP).
+      socketRef.current?.emit('resync');
       // Backend auto-joins 'user:userId' room based on role/token in config/socket.js
     });
 
@@ -113,16 +116,23 @@ export const useUserNotifications = () => {
       debugLog('🔔 Order status update received:', data);
       
       const title = data.title || `Order #${data.orderId || 'Update'}`;
-      const message = data.message || `Your order status is now ${String(data.orderStatus || '').replace(/_/g, ' ')}`;
+      // At the door only the OTP step changes, not the order status, so there is nothing new to say.
+      const isOtpStep = !data.message && data.deliveryState?.currentPhase === 'at_drop';
+      const message = isOtpStep
+        ? ''
+        : data.message || `Order status: ${getCustomerStatusLabel(data.orderStatus)}`;
 
-      // Show toast alert
-      toast.message(title, {
-        description: message,
-        duration: 8000
-      });
+      // The tracking page opens a second socket, so the same update can arrive twice.
+      if (!isOtpStep && shouldShowNotificationAlert(`order_status_${data.orderMongoId || data.orderId}`, message)) {
+        // Show toast alert
+        toast.message(title, {
+          description: message,
+          duration: 8000
+        });
 
-      // Save to notification inbox list
-      saveLocalNotification(title, message, "CheckCircle2");
+        // Save to notification inbox list
+        saveLocalNotification(title, message, "CheckCircle2");
+      }
 
       // Dispatch custom event for OrderTrackingCard and other listeners
       const event = new CustomEvent('orderStatusNotification', {
@@ -158,16 +168,12 @@ export const useUserNotifications = () => {
           }
         })
       );
-      const title = orderId ? `Order ${orderId}` : 'Delivery OTP';
-      const parts = [message, otp ? `OTP: ${otp}` : ''].filter(Boolean);
-      const textMessage = parts.join(' - ') || 'Handover OTP from your delivery partner.';
-      toast.message(title, {
-        description: textMessage,
-        duration: 90_000
-      });
-
-      // Save to notification inbox list
-      saveLocalNotification(title, textMessage, "Gift");
+      // HandoverOtpBanner keeps the OTP on screen; here it is only added to the notification list, once.
+      const title = 'Arrived at your doorstep';
+      const textMessage = `${message} OTP: ${otp}`.trim();
+      if (shouldShowNotificationAlert(`drop_otp_${payload?.orderMongoId || orderId}`, otp)) {
+        saveLocalNotification(title, textMessage, "Gift");
+      }
     });
 
     /** Live GPS of the rider delivering the customer's order (for the tracking map). */

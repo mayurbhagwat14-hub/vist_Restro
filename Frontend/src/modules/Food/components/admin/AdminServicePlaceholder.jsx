@@ -28,11 +28,6 @@ export default function AdminServicePlaceholder({ title }) {
   const [selectedItem, setSelectedItem] = useState(null);
   const [showDetailDialog, setShowDetailDialog] = useState(false);
 
-  // --- GROCERY MOCK DATA ---
-  const groceryCategories = useMemo(() => [], []);
-  const groceryProducts = useMemo(() => [], []);
-  const groceryOrders = useMemo(() => [], []);
-
   // --- SERVICE MOCK DATA ---
   const serviceCategories = useMemo(() => [], []);
   const servicesList = useMemo(() => [], []);
@@ -65,26 +60,11 @@ export default function AdminServicePlaceholder({ title }) {
   // --- DYNAMIC DATA SELECTION BASED ON TITLE ---
   const normalizedTitle = title.toLowerCase();
 
-  const isGroceryProducts = normalizedTitle.includes('products list');
-  const isGroceryCategories = normalizedTitle.includes('grocery categories');
-  const isGroceryOrders = normalizedTitle.includes('orders') && normalizedTitle.includes('grocery');
-  
   const isServiceApproval = normalizedTitle.includes('service approval');
   const isServicesList = normalizedTitle.includes('services list');
   const isServiceAddons = normalizedTitle.includes('addons');
   const isServiceCategories = normalizedTitle.includes('service categories');
   const isServiceBookings = normalizedTitle.includes('bookings');
-
-  // Filter orders based on page path
-  const targetGroceryOrders = useMemo(() => {
-    if (normalizedTitle.includes('pending')) {
-      return groceryOrders.filter(o => o.deliveryStatus === 'Pending');
-    }
-    if (normalizedTitle.includes('delivered')) {
-      return groceryOrders.filter(o => o.deliveryStatus === 'Delivered');
-    }
-    return groceryOrders;
-  }, [normalizedTitle, groceryOrders]);
 
   // Filter bookings based on page path
   const targetServiceBookings = useMemo(() => {
@@ -133,161 +113,6 @@ export default function AdminServicePlaceholder({ title }) {
       {/* Main Grid View */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
         <div className="overflow-x-auto">
-          {/* 1. GROCERY PRODUCTS LIST */}
-          {isGroceryProducts && (
-            <table className="w-full">
-              <thead className="bg-slate-50 border-b border-slate-200/60">
-                <tr>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">SL</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Product</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Category</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Price / Unit</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Stock</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Status</th>
-                  <th className="px-6 py-4 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {groceryProducts
-                  .filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()))
-                  .map((product, idx) => (
-                    <tr key={product.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="px-6 py-4 text-xs font-semibold text-slate-600">{idx + 1}</td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <img src={product.image} alt={product.name} className="w-9 h-9 rounded-lg object-cover border border-slate-200" />
-                          <span className="text-xs font-bold text-slate-800">{product.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-xs text-slate-600 font-medium">{product.category}</td>
-                      <td className="px-6 py-4 text-xs font-bold text-slate-800">₹{product.price} <span className="text-[10px] text-slate-400 font-medium">/ {product.unit}</span></td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                          product.stock > 15 ? 'bg-green-50 text-green-700' : product.stock > 0 ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'
-                        }`}>
-                          {product.stock} left
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          product.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
-                        }`}>
-                          {product.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button onClick={() => handleView(product)} className="p-1 rounded hover:bg-slate-100 text-slate-600"><Eye className="w-4 h-4" /></button>
-                          <button onClick={() => handleEdit(product.name)} className="p-1 rounded hover:bg-slate-100 text-slate-600"><Pencil className="w-4 h-4" /></button>
-                          <button onClick={() => handleDelete(product.name)} className="p-1 rounded hover:bg-red-50 text-red-500"><Trash2 className="w-4 h-4" /></button>
-                        </div>
-                      </td>
-                    </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          {/* 2. GROCERY CATEGORIES */}
-          {isGroceryCategories && (
-            <table className="w-full">
-              <thead className="bg-slate-50 border-b border-slate-200/60">
-                <tr>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">SL</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Category</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Product Count</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Status</th>
-                  <th className="px-6 py-4 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {groceryCategories
-                  .filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
-                  .map((category, idx) => (
-                    <tr key={category.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="px-6 py-4 text-xs font-semibold text-slate-600">{idx + 1}</td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <img src={category.image} alt={category.name} className="w-9 h-9 rounded-lg object-cover border border-slate-200" />
-                          <span className="text-xs font-bold text-slate-800">{category.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-xs font-bold text-slate-700">{category.itemsCount} Products</td>
-                      <td className="px-6 py-4">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                          {category.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button onClick={() => handleView(category)} className="p-1 rounded hover:bg-slate-100 text-slate-600"><Eye className="w-4 h-4" /></button>
-                          <button onClick={() => handleEdit(category.name)} className="p-1 rounded hover:bg-slate-100 text-slate-600"><Pencil className="w-4 h-4" /></button>
-                          <button onClick={() => handleDelete(category.name)} className="p-1 rounded hover:bg-red-50 text-red-500"><Trash2 className="w-4 h-4" /></button>
-                        </div>
-                      </td>
-                    </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          {/* 3. GROCERY ORDERS (All, Pending, Delivered) */}
-          {isGroceryOrders && (
-            <table className="w-full">
-              <thead className="bg-slate-50 border-b border-slate-200/60">
-                <tr>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">SL</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Order ID</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Customer</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Date</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Amount</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Payment</th>
-                  <th className="px-6 py-4 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Delivery Status</th>
-                  <th className="px-6 py-4 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {targetGroceryOrders
-                  .filter(o => o.orderId.includes(searchQuery) || o.customerName.toLowerCase().includes(searchQuery.toLowerCase()))
-                  .map((order, idx) => (
-                    <tr key={order.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="px-6 py-4 text-xs font-semibold text-slate-600">{idx + 1}</td>
-                      <td className="px-6 py-4 text-xs font-bold text-slate-800">{order.orderId}</td>
-                      <td className="px-6 py-4">
-                        <div className="flex flex-col">
-                          <span className="text-xs font-bold text-slate-800">{order.customerName}</span>
-                          <span className="text-[10px] text-slate-500 font-medium">{order.customerPhone}</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-xs text-slate-600 font-medium">{order.date}</td>
-                      <td className="px-6 py-4 text-xs font-bold text-slate-800">₹{order.total}</td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                          order.paymentStatus === 'Paid' ? 'bg-green-50 text-green-700' : order.paymentStatus === 'Pending' ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'
-                        }`}>
-                          {order.paymentStatus}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          order.deliveryStatus === 'Delivered' ? 'bg-emerald-50 text-emerald-700' : order.deliveryStatus === 'Pending' ? 'bg-orange-50 text-orange-700' : 'bg-slate-100 text-slate-600'
-                        }`}>
-                          {order.deliveryStatus}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button onClick={() => handleView(order)} className="p-1 rounded hover:bg-slate-100 text-slate-600"><Eye className="w-4 h-4" /></button>
-                          <button onClick={() => handleEdit(order.orderId)} className="p-1 rounded hover:bg-slate-100 text-slate-600"><Pencil className="w-4 h-4" /></button>
-                          <button onClick={() => handleDelete(order.orderId)} className="p-1 rounded hover:bg-red-50 text-red-500"><Trash2 className="w-4 h-4" /></button>
-                        </div>
-                      </td>
-                    </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
           {/* 4. SERVICE APPROVALS */}
           {isServiceApproval && (
             <table className="w-full">

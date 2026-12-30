@@ -201,7 +201,10 @@ export const useOrderManager = () => {
           finalOrder = completeRes.data.data.order;
         }
       } catch (completeErr) {
-        console.warn('Complete call failed, but OTP was verified.', completeErr);
+        // Finished earlier but the answer was lost: carry on. Any other failure means the order
+        // is not delivered yet, so the rider must see it and try again.
+        const reason = String(completeErr?.response?.data?.message || completeErr?.response?.data?.error || '');
+        if (!reason.includes("already at status 'delivered'")) throw completeErr;
       }
 
       if (finalOrder) {

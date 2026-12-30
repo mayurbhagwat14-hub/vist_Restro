@@ -38,9 +38,6 @@ import { FoodDeliveryWallet } from '../../delivery/models/deliveryWallet.model.j
 import { FoodDeliveryCashDeposit } from '../../delivery/models/foodDeliveryCashDeposit.model.js';
 const FoodUnregisteredRestaurant = mongoose.models.FoodUnregisteredRestaurant || mongoose.model('FoodUnregisteredRestaurant', new mongoose.Schema({}, { strict: false, collection: 'food_unregistered_restaurants' }));
 import { FoodAdmin } from '../../../../core/admin/admin.model.js';
-import { GroceryOrder } from '../../orders/models/groceryOrder.model.js';
-import { GroceryProduct } from '../models/groceryProduct.model.js';
-import { AccessoriesProduct } from '../../../accessories/models/accessoriesProduct.model.js';
 import { ServiceBooking } from '../../../../modules/services/models/serviceBooking.model.js';
 const getAdminRestaurantSubscriptionHistoryFromRestaurant = async () => [];
 import {
@@ -443,12 +440,7 @@ export async function getDashboardStats(query = {}) {
         recentPendingOrders,
         recentDeliveredOrders,
         recentCancelledOrders,
-        recentCustomers,
-        groceryPending,
-        groceryCompleted,
-        groceryOrderTotalsAgg,
-        groceryProductsTotal,
-        accessoriesProductsTotal
+        recentCustomers
     ] = await Promise.all([
         FoodOrder.aggregate([
             { $match: orderMatch },
@@ -584,57 +576,7 @@ export async function getDashboardStats(query = {}) {
                     }
                 }
             ])
-            : FoodUser.find({}).sort({ createdAt: -1 }).limit(5).select('name createdAt').lean(),
-        GroceryOrder.countDocuments({
-            ...orderMatch,
-            orderStatus: { $in: PENDING_ORDER_STATUSES }
-        }),
-        GroceryOrder.countDocuments({
-            ...orderMatch,
-            orderStatus: 'delivered'
-        }),
-        GroceryOrder.aggregate([
-            { $match: orderMatch },
-            {
-                $group: {
-                    _id: null,
-                    totalOrders: { $sum: 1 },
-                    delivered: { $sum: { $cond: [{ $eq: ['$orderStatus', 'delivered'] }, 1, 0] } },
-                    cancelled: {
-                        $sum: {
-                            $cond: [{ $in: ['$orderStatus', CANCELLED_ORDER_STATUSES] }, 1, 0]
-                        }
-                    },
-                    pending: {
-                        $sum: {
-                            $cond: [{ $in: ['$orderStatus', PENDING_ORDER_STATUSES] }, 1, 0]
-                        }
-                    },
-                    revenueTotal: { 
-                        $sum: { 
-                            $cond: [{ $eq: ['$orderStatus', 'delivered'] }, { $ifNull: ['$pricing.total', 0] }, 0] 
-                        } 
-                    },
-                    platformFeeTotal: { 
-                        $sum: { 
-                            $cond: [{ $eq: ['$orderStatus', 'delivered'] }, { $ifNull: ['$pricing.platformFee', 0] }, 0] 
-                        } 
-                    },
-                    deliveryFeeTotal: { 
-                        $sum: { 
-                            $cond: [{ $eq: ['$orderStatus', 'delivered'] }, { $ifNull: ['$pricing.deliveryFee', 0] }, 0] 
-                        } 
-                    },
-                    gstTotal: { 
-                        $sum: { 
-                            $cond: [{ $eq: ['$orderStatus', 'delivered'] }, { $ifNull: ['$pricing.tax', 0] }, 0] 
-                        } 
-                    }
-                }
-            }
-        ]),
-        GroceryProduct.countDocuments(zoneScopedFoodMatch),
-        AccessoriesProduct.countDocuments(zoneScopedFoodMatch)
+            : FoodUser.find({}).sort({ createdAt: -1 }).limit(5).select('name createdAt').lean()
     ]);
 
     const liveSignals = [];
@@ -703,19 +645,18 @@ export async function getDashboardStats(query = {}) {
     liveSignals.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
     const finalLiveSignals = liveSignals.slice(0, 15);
 
-    const fTotals = orderTotalsAgg?.[0] || {};
-    const gTotals = groceryOrderTotalsAgg?.[0] || {};
+    const orderTotals = orderTotalsAgg?.[0] || {};
     const totals = {
-        totalOrders: (fTotals.totalOrders || 0) + (gTotals.totalOrders || 0),
-        delivered: (fTotals.delivered || 0) + (gTotals.delivered || 0),
-        cancelled: (fTotals.cancelled || 0) + (gTotals.cancelled || 0),
-        pending: (fTotals.pending || 0) + (gTotals.pending || 0),
-        revenueTotal: (fTotals.revenueTotal || 0) + (gTotals.revenueTotal || 0),
-        commissionTotal: (fTotals.commissionTotal || 0),
-        platformFeeTotal: (fTotals.platformFeeTotal || 0) + (gTotals.platformFeeTotal || 0),
-        deliveryFeeTotal: (fTotals.deliveryFeeTotal || 0) + (gTotals.deliveryFeeTotal || 0),
-        gstTotal: (fTotals.gstTotal || 0) + (gTotals.gstTotal || 0),
-        adminNetProfit: (fTotals.adminNetProfit || 0) + (gTotals.platformFeeTotal || 0) + (gTotals.deliveryFeeTotal || 0)
+        totalOrders: orderTotals.totalOrders || 0,
+        delivered: orderTotals.delivered || 0,
+        cancelled: orderTotals.cancelled || 0,
+        pending: orderTotals.pending || 0,
+        revenueTotal: orderTotals.revenueTotal || 0,
+        commissionTotal: orderTotals.commissionTotal || 0,
+        platformFeeTotal: orderTotals.platformFeeTotal || 0,
+        deliveryFeeTotal: orderTotals.deliveryFeeTotal || 0,
+        gstTotal: orderTotals.gstTotal || 0,
+        adminNetProfit: orderTotals.adminNetProfit || 0
     };
 
     const now = new Date();
@@ -766,8 +707,6 @@ export async function getDashboardStats(query = {}) {
             pendingRequests: Number(deliveryPending || 0)
         },
         foods: { total: Number(foodsTotal || 0) },
-        groceryProducts: { total: Number(groceryProductsTotal || 0) },
-        accessoriesProducts: { total: Number(accessoriesProductsTotal || 0) },
         addons: { total: Number(addonsTotal || 0) },
         customers: { total: Number(customersTotal || 0) },
         orderStats: {
@@ -817,11 +756,6 @@ export async function getTransactionReport(query = {}) {
                 .select('_id')
                 .lean();
             allowedOrderIds = moduleOrders.map((o) => o._id);
-        } else if (moduleType === 'grocery' || moduleType === 'accessories') {
-            const moduleOrders = await GroceryOrder.find({ moduleType })
-                .select('_id')
-                .lean();
-            allowedOrderIds = moduleOrders.map((o) => o._id);
         }
     }
 
@@ -840,15 +774,6 @@ export async function getTransactionReport(query = {}) {
             const matchingFood = await FoodOrder.find(foodMatch).select('_id').lean();
             orderIds = orderIds.concat(matchingFood.map(o => o._id));
         }
-        if (moduleType === 'grocery' || moduleType === 'accessories' || !moduleType || moduleType === 'all') {
-            const groceryMatch = { orderId: { $regex: searchRegex } };
-            if (moduleType === 'grocery' || moduleType === 'accessories') {
-                groceryMatch.moduleType = moduleType;
-            }
-            const matchingGrocery = await GroceryOrder.find(groceryMatch).select('_id').lean();
-            orderIds = orderIds.concat(matchingGrocery.map(o => o._id));
-        }
-
         match.$or = [
             { orderReadableId: { $regex: searchRegex } },
             { orderId: { $in: orderIds } }
@@ -927,19 +852,14 @@ export async function getTransactionReport(query = {}) {
         .sort({ createdAt: -1 })
         .lean();
 
-    // Fetch orders manually from both FoodOrder and GroceryOrder collections
     const orderIds = transactionRows.map(tx => tx.orderId).filter(Boolean);
-    const [foodOrders, groceryOrders] = await Promise.all([
-        FoodOrder.find({ _id: { $in: orderIds } }).lean(),
-        GroceryOrder.find({ _id: { $in: orderIds } }).lean()
-    ]);
+    const orders = await FoodOrder.find({ _id: { $in: orderIds } }).lean();
+    const orderMap = new Map(orders.map(o => [o._id.toString(), o]));
 
-    const orderMap = new Map();
-    foodOrders.forEach(o => orderMap.set(o._id.toString(), o));
-    groceryOrders.forEach(o => orderMap.set(o._id.toString(), o));
-
-    const transactions = transactionRows.map((tx) => {
-        const order = orderMap.get(tx.orderId?.toString() || '') || {};
+    // Ledger rows without a matching food order (old grocery/accessories sales) are not reported.
+    const foodRows = transactionRows.filter((tx) => orderMap.has(String(tx.orderId)));
+    const transactions = foodRows.map((tx) => {
+        const order = orderMap.get(String(tx.orderId));
         const pricing = order.pricing || {};
         const subtotal = Number(pricing.subtotal || 0) || 0;
         const packagingFee = Number(pricing.packagingFee || 0) || 0;
@@ -986,8 +906,8 @@ export async function getTransactionReport(query = {}) {
     let restaurantEarning = 0;
     let deliverymanEarning = 0;
 
-    for (const tx of transactionRows) {
-        const order = orderMap.get(tx.orderId?.toString() || '') || {};
+    for (const tx of foodRows) {
+        const order = orderMap.get(String(tx.orderId));
         // Calculate Summary
         if (tx.status === 'captured' || tx.status === 'settled' || order.orderStatus === 'delivered') {
             completedTransaction += tx.amounts?.totalCustomerPaid || 0;
@@ -1235,16 +1155,10 @@ export async function getTaxReport(query = {}) {
         match.orderId = { $regex: search, $options: 'i' };
     }
 
-    // 1. Fetch delivered orders from FoodOrder (Food Module)
     const foodData = await FoodOrder.find(match).select('pricing').lean();
-    
-    // 2. Fetch delivered orders from GroceryOrder (Grocery & Accessories Modules)
-    const groceryData = await GroceryOrder.find(match).select('pricing moduleType').lean();
 
     const modules = {
-        food: { name: 'Food Module', totalIncome: 0, totalTax: 0, orderCount: 0 },
-        grocery: { name: 'Grocery Module', totalIncome: 0, totalTax: 0, orderCount: 0 },
-        accessories: { name: 'Accessories Module', totalIncome: 0, totalTax: 0, orderCount: 0 }
+        food: { name: 'Food Module', totalIncome: 0, totalTax: 0, orderCount: 0 }
     };
 
     foodData.forEach(o => {
@@ -1253,15 +1167,6 @@ export async function getTaxReport(query = {}) {
         modules.food.totalIncome += total;
         modules.food.totalTax += tax;
         modules.food.orderCount += 1;
-    });
-
-    groceryData.forEach(o => {
-        const mod = o.moduleType === 'accessories' ? 'accessories' : 'grocery';
-        const total = o.pricing?.total || 0;
-        const tax = o.pricing?.tax || 0;
-        modules[mod].totalIncome += total;
-        modules[mod].totalTax += tax;
-        modules[mod].orderCount += 1;
     });
 
     const reports = [];
@@ -1278,7 +1183,7 @@ export async function getTaxReport(query = {}) {
         
         reports.push({
             sl: sl++,
-            id: key, // Keep key as ID for detail query (e.g. 'food', 'grocery', 'accessories')
+            id: key, // Keep key as ID for detail query (e.g. 'food')
             incomeSource: item.name,
             totalIncome: `\u20B9${item.totalIncome.toFixed(2)}`,
             totalTax: `\u20B9${item.totalTax.toFixed(2)}`,
@@ -1311,13 +1216,6 @@ export async function getTaxReportDetail(moduleId, query = {}) {
     if (moduleId === 'food') {
         moduleName = 'Food Module';
         orders = await FoodOrder.find(match)
-            .select('orderId pricing createdAt orderStatus')
-            .sort({ createdAt: -1 })
-            .lean();
-    } else if (moduleId === 'grocery' || moduleId === 'accessories') {
-        moduleName = moduleId === 'grocery' ? 'Grocery Module' : 'Accessories Module';
-        match.moduleType = moduleId;
-        orders = await GroceryOrder.find(match)
             .select('orderId pricing createdAt orderStatus')
             .sort({ createdAt: -1 })
             .lean();

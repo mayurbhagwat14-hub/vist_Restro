@@ -367,9 +367,7 @@ export function useOrdersManagement(orders, statusKey, title, moduleType = "food
 
       setFont(7, "bold")
       let serviceSubText = "FOOD DELIVERY SERVICE"
-      if (moduleType === "grocery") serviceSubText = "GROCERY DELIVERY SERVICE"
-      else if (moduleType === "accessories") serviceSubText = "ACCESSORIES STORE SERVICE"
-      else if (moduleType === "services" || moduleType === "service") serviceSubText = "HOME BOOKING SERVICE"
+      if (moduleType === "services" || moduleType === "service") serviceSubText = "HOME BOOKING SERVICE"
       else if (moduleType) serviceSubText = `${String(moduleType).toUpperCase()} SERVICE`
 
       center(`--- ${serviceSubText} ---`, y)
